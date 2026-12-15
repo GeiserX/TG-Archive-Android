@@ -51,7 +51,7 @@ notes() { # notes <tag> <changelog> [upgrading]
   cp "$here/release-notes.sh" "$tmp/repo/scripts/"
   printf '%b' "$2" > "$tmp/repo/CHANGELOG.md"
   [ -n "${3:-}" ] && printf '%b' "$3" > "$tmp/repo/UPGRADING.md"
-  "$tmp/repo/scripts/release-notes.sh" "$1"
+  GITHUB_REPOSITORY=GeiserX/Archive-TG-Android "$tmp/repo/scripts/release-notes.sh" "$1"
 }
 log='# Changelog\n\n## [0.2.0] - 2027-01-01\n\n- Read [API](docs/API.md "API reference").\n\n## [0.1.0] - 2026-12-12\n\n- First.\n'
 expect pass "entry present" notes v0.2.0 "$log"
@@ -62,7 +62,7 @@ expect fail "major with the wrong upgrade section" notes v1.0.0 '## [1.0.0] - 20
 expect pass "major with its upgrade section" notes v1.0.0 '## [1.0.0] - 2027-02-01\n\n- Big.\n' '## Upgrading to 1.0\n'
 
 out=$(notes v0.2.0 "$log" 2>/dev/null)
-if grep -Fq '(https://github.com/GeiserX/TG-Archive-Android/blob/v0.2.0/docs/API.md "API reference")' <<<"$out"; then
+if grep -Fq '(https://github.com/GeiserX/Archive-TG-Android/blob/v0.2.0/docs/API.md "API reference")' <<<"$out"; then
   echo "ok   a titled relative link points into the tagged tree"
 else
   echo "FAIL a titled relative link was not rewritten: $out"; bad=1

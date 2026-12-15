@@ -1,18 +1,18 @@
 # Viewer HTTP contract
 
 Use this contract for Android's `ArchiveApi` and `ArchiveRepository`.
-[Endpoint.swift](https://github.com/GeiserX/TG-Archive-iOS/blob/01c778d/TGArchive/API/Endpoint.swift) defines 17 routes.
-The [iOS models](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchive/API/Models) and
-[synthetic fixtures](https://github.com/GeiserX/TG-Archive-iOS/tree/01c778d/TGArchiveTests/Fixtures) define the fields the reader consumes.
-Check server behavior against [9.14.2 API](https://github.com/GeiserX/Telegram-Archive/blob/ba390cd1/docs/reference/api.md),
-[access rules](https://github.com/GeiserX/Telegram-Archive/blob/ba390cd1/docs/viewer/access.md)
-and [handlers](https://github.com/GeiserX/Telegram-Archive/blob/ba390cd1/telegram_archive/web/main.py).
+[Endpoint.swift](https://github.com/GeiserX/Archive-TG-iOS/blob/01c778d/TGArchive/API/Endpoint.swift) defines 17 routes.
+The [iOS models](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchive/API/Models) and
+[synthetic fixtures](https://github.com/GeiserX/Archive-TG-iOS/tree/01c778d/TGArchiveTests/Fixtures) define the fields the reader consumes.
+Check server behavior against [9.14.2 API](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/docs/reference/api.md),
+[access rules](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/docs/viewer/access.md)
+and [handlers](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/telegram_archive/web/main.py).
 
 ## What changes in v10?
 
-**No field type change is documented.** The [Rust plan](https://github.com/GeiserX/Telegram-Archive/blob/ba390cd1/docs/rust-rewrite/PLAN.md)
+**No field type change is documented.** The [Rust plan](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/docs/rust-rewrite/PLAN.md)
 uses 9.14.2 as the reference. It compares JSON types, nulls, missing fields, array order, status, cookies and range responses.
-The [test inventory](https://github.com/GeiserX/Telegram-Archive/blob/ba390cd1/docs/rust-rewrite/TESTS.md) lists test cases and provides no alternate schema.
+The [test inventory](https://github.com/GeiserX/Archive-TG/blob/ba390cd1/docs/rust-rewrite/TESTS.md) lists test cases and provides no alternate schema.
 Expect the v9 shape for **every** field below on v10. Keep one decoder.
 Label alternate fixtures synthetic until a Rust capture confirms a difference.
 Record any measured divergence with its server commit and fixture here.
@@ -108,7 +108,7 @@ The server applies account and chat grants. Duplicate private names may represen
 |---|---|---|
 | GET `/api/chats` | `limit=50` (1–1000), `offset=0` or higher, optional `search` and `folder_id`, `archived=false` or `true` | `ChatsPage`. Omitting archived includes both sets. Search matches titles, names and usernames with or without @. |
 | GET `/api/chats/{ref}` | None | `Chat` without preview. Use its type and title in the thread. |
-| GET `/api/folders` | None | `{folders:[Folder]}` with visible counts. A folder id is unique only within one Telegram account, and a folder row does not name its account ([Telegram-Archive#719](https://github.com/GeiserX/Telegram-Archive/issues/719)). The app shows folders that share an id as one combined filter, because `folder_id` returns the chats of all of them. |
+| GET `/api/folders` | None | `{folders:[Folder]}` with visible counts. A folder id is unique only within one Telegram account, and a folder row does not name its account ([Archive-TG#719](https://github.com/GeiserX/Archive-TG/issues/719)). The app shows folders that share an id as one combined filter, because `folder_id` returns the chats of all of them. |
 | GET `/api/archived/count` | None | `{count:N}` for this login. |
 | GET `/api/chats/{ref}/topics` | None | `{topics:[Topic]}`. Hide hidden topics and put pinned ones first. |
 
@@ -150,7 +150,7 @@ Leave those four out. Pick exactly one cursor mode.
 | Newer | `after_id=maxLoadedId` only | Nearest greater IDs up to limit. Server reverses that slice to newest first. |
 
 Merge by ID within ref. Sort ascending by date then ID for display.
-The anchor and newer modes page by ID, and the older mode pages by date then ID. The window stays contiguous while IDs follow date order, which Telegram keeps within a chat. Imported history can break that order (an old date on a new ID), and then a search window can miss a message next to the hit. The server offers no date-based newer cursor, so we accept that gap, as the iOS app does, until the server adds one ([Telegram-Archive#720](https://github.com/GeiserX/Telegram-Archive/issues/720)).
+The anchor and newer modes page by ID, and the older mode pages by date then ID. The window stays contiguous while IDs follow date order, which Telegram keeps within a chat. Imported history can break that order (an old date on a new ID), and then a search window can miss a message next to the hit. The server offers no date-based newer cursor, so we accept that gap, as the iOS app does, until the server adds one ([Archive-TG#720](https://github.com/GeiserX/Archive-TG/issues/720)).
 A page is full if kept plus dropped reaches the requested limit. Stop and expose Retry if a full page cannot advance the cursor.
 
 ```text

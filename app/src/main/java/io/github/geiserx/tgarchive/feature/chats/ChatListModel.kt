@@ -274,7 +274,7 @@ class ChatListViewModel(repository: ArchiveRepository, archived: Boolean) : View
 
 /**
  * Folder ids belong to one Telegram account, and the server does not say which
- * (Telegram-Archive issue 719), so two accounts can list the same id. The
+ * (Archive-TG issue 719), so two accounts can list the same id. The
  * server answers a folder id with the chats of every folder that has it, so
  * those folders are one filter: one menu entry named after all of them, with
  * no count, since their chats can overlap.

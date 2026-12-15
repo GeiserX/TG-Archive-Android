@@ -1,0 +1,1 @@
+- Look for Archive TG on your home screen. The app still connects to your existing server, now called Archive-TG.

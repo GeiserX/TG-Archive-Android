@@ -100,7 +100,7 @@ internal fun ConnectForm(
             Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(72.dp))
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.connect_intro))
-            TextButton(onClick = { open("https://github.com/GeiserX/Telegram-Archive") }) {
+            TextButton(onClick = { open("https://github.com/GeiserX/Archive-TG") }) {
                 Text(stringResource(R.string.connect_docs))
             }
             OutlinedTextField(
@@ -117,7 +117,7 @@ internal fun ConnectForm(
                 ErrorBanner(error.message(), onRetry = submit)
                 if (error == ApiError.SetupRequired) {
                     TextButton(onClick = {
-                        open("https://github.com/GeiserX/Telegram-Archive/blob/main/docs/viewer/access.md")
+                        open("https://github.com/GeiserX/Archive-TG/blob/main/docs/viewer/access.md")
                     }) { Text(stringResource(R.string.connect_setup_docs)) }
                 }
             }

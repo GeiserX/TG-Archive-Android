@@ -28,7 +28,7 @@ reviews:
         I/O), Compose state handling (remember, rememberSaveable, recomposition cost) and error handling.
         The app is read-only: flag any request other than the GET routes and the login and logout POSTs in docs/API.md.
         No hardcoded credentials, server addresses, hostnames or personal data. Never usesCleartextTraffic="true"
-        for every host. The app name is "TG Archive"; flag "Telegram" in any user-facing name, and Telegram's own logo.
+        for every host. The app name is "Archive TG"; flag "Telegram" in any user-facing name, and Telegram's own logo.
     - path: "app/src/main/AndroidManifest.xml"
       instructions: |
         Flag any permission the app does not need: it reads from one server the user enters, nothing else.

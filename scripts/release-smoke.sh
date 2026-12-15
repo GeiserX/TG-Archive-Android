@@ -83,7 +83,7 @@ if keyboard_shown; then
 fi
 ui=$(wait_for 'text="Continue"' 10)
 tap 'text="Continue"' "$ui"
-wait_for 'does not look like a Telegram-Archive server' 60 >/dev/null
+wait_for 'does not look like an Archive-TG server' 60 >/dev/null
 sleep 2
 alive || fail "the app died after the connection closed"
 if grep -q "Process: $package," <<<"$(adb logcat -d -b crash 2>/dev/null; adb logcat -d)"; then

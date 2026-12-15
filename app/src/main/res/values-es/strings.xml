@@ -10,7 +10,7 @@
     <string name="api_error_setup_required">Tu servidor no tiene ningún modo de inicio de sesión configurado.</string>
     <string name="api_error_server_unavailable">Tu servidor no puede conectar con su base de datos.</string>
     <string name="api_error_server">Tu servidor ha respondido con un error (%1$d).</string>
-    <string name="api_error_not_an_archive_server">Esto no parece un servidor de Telegram-Archive.</string>
+    <string name="api_error_not_an_archive_server">Esto no parece un servidor de Archive-TG.</string>
     <string name="api_error_https_required">Los servidores remotos necesitan https. Pon tu servidor detrás de un proxy inverso con certificado.</string>
     <string name="api_error_timed_out">Tu servidor ha tardado demasiado en responder.</string>
     <string name="api_error_certificate">No se puede confiar en el certificado de tu servidor.</string>
@@ -23,14 +23,14 @@
     <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Tu inicio de sesión sigue guardado en este dispositivo</string>
-    <string name="root_clear_failed_message">TG Archive no ha podido borrar tu inicio de sesión de este dispositivo. Hasta que se borre, al volver a abrir la app podrías entrar de nuevo con él. Vuelve a intentarlo.</string>
+    <string name="root_clear_failed_message">Archive TG no ha podido borrar tu inicio de sesión de este dispositivo. Hasta que se borre, al volver a abrir la app podrías entrar de nuevo con él. Vuelve a intentarlo.</string>
     <string name="banner_retry">Reintentar</string>
     <string name="banner_dismiss">Cerrar</string>
     <string name="common_cancel">Cancelar</string>
     <string name="common_back">Atrás</string>
     <!-- Connect screen. -->
-    <string name="connect_intro">TG Archive lee las copias de Telegram-Archive, un servidor de código abierto que instalas tú. Escribe su dirección para leer aquí tu archivo.</string>
-    <string name="connect_docs">¿Qué es Telegram-Archive?</string>
+    <string name="connect_intro">Archive TG lee las copias de Archive-TG, un servidor de código abierto que instalas tú. Escribe su dirección para leer aquí tu archivo.</string>
+    <string name="connect_docs">¿Qué es Archive-TG?</string>
     <string name="connect_address_label">Dirección del servidor</string>
     <string name="connect_address_prompt">archive.example.com</string>
     <string name="connect_address_footer">La dirección con la que abres tu archivo en el navegador. Los servidores remotos necesitan https; http sin cifrar solo funciona en tu red local.</string>
@@ -60,7 +60,7 @@
     <string name="signin_token_prompt">Enlace compartido o token</string>
     <string name="signin_token_footer">Pega el enlace completo o solo su token.</string>
     <string name="signin_submit">Iniciar sesión</string>
-    <string name="signin_footer_one_session">TG Archive mantiene una sola sesión en tu servidor y la cierra cuando sales, así que nunca expulsa la sesión de tu navegador.</string>
+    <string name="signin_footer_one_session">Archive TG mantiene una sola sesión en tu servidor y la cierra cuando sales, así que nunca expulsa la sesión de tu navegador.</string>
     <string name="signin_notice_expired">Tu sesión ha caducado. Vuelve a iniciar sesión.</string>
     <string name="signin_notice_local_sign_out">No se pudo contactar con tu servidor al cerrar la sesión, así que allí sigue abierta hasta que caduque.</string>
     <!-- Tabs. -->
@@ -101,25 +101,25 @@
     <string name="settings_language">Idioma</string>
     <string name="settings_language_system">Predeterminado del sistema</string>
     <string name="settings_section_links">Enlaces</string>
-    <string name="settings_ios_app">TG Archive para iPhone y iPad</string>
+    <string name="settings_ios_app">Archive TG para iPhone y iPad</string>
     <string name="settings_link_no_app">Ninguna app de este dispositivo puede abrir este enlace.</string>
     <string name="settings_about">Acerca de</string>
     <string name="settings_sign_out">Cerrar sesión</string>
     <string name="settings_sign_out_confirm_title">¿Cerrar sesión en este servidor?</string>
-    <string name="settings_sign_out_confirm_message">TG Archive cierra su sesión en tu servidor y elimina de este dispositivo tu inicio de sesión, su caché y las copias temporales de archivos. La dirección del servidor y el usuario se quedan para rellenarlos la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
+    <string name="settings_sign_out_confirm_message">Archive TG cierra su sesión en tu servidor y elimina de este dispositivo tu inicio de sesión, su caché y las copias temporales de archivos. La dirección del servidor y el usuario se quedan para rellenarlos la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
     <string name="settings_disconnect">Desconectar</string>
     <string name="settings_disconnect_confirm_title">¿Desconectar de este servidor?</string>
-    <string name="settings_disconnect_confirm_message">TG Archive elimina de este dispositivo su caché y las copias temporales de archivos. La dirección del servidor se queda para rellenarla la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
+    <string name="settings_disconnect_confirm_message">Archive TG elimina de este dispositivo su caché y las copias temporales de archivos. La dirección del servidor se queda para rellenarla la próxima vez. Los archivos que guardaste en otro sitio se quedan donde los guardaste.</string>
     <!-- About. -->
     <string name="about_title">Acerca de</string>
     <string name="about_version">Versión %1$s</string>
-    <string name="about_disclaimer">TG Archive forma parte del proyecto de código abierto Telegram-Archive y es independiente de Telegram. Lee copias de seguridad hechas por Telegram-Archive, un servidor que instalas tú, que usa la API de Telegram.</string>
+    <string name="about_disclaimer">Archive TG forma parte del proyecto de código abierto Archive-TG y es independiente de Telegram. Lee copias de seguridad hechas por Archive-TG, un servidor que instalas tú, que usa la API de Telegram.</string>
     <string name="about_privacy">Política de privacidad</string>
     <string name="about_source">Código fuente</string>
     <string name="about_license">Licencia (GPL-3.0-or-later)</string>
-    <string name="about_license_footer">TG Archive es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior. El código fuente de cada versión es público.</string>
+    <string name="about_license_footer">Archive TG es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior. El código fuente de cada versión es público.</string>
     <string name="about_open_source">Bibliotecas de código abierto</string>
-    <string name="about_open_source_footer">TG Archive usa estas bibliotecas. Toca una para leer su licencia.</string>
+    <string name="about_open_source_footer">Archive TG usa estas bibliotecas. Toca una para leer su licencia.</string>
     <!-- Chat list (tab Chats). -->
     <string name="chats_title">Chats</string>
     <string name="chats_search_prompt">Buscar chats</string>
@@ -251,5 +251,5 @@
     <string name="split_search_empty_message">Abre un resultado para leerlo en su chat, en el mensaje.</string>
 
     <!-- Android explanations ported from InfoPlist.strings. -->
-    <string name="local_network_permission_explanation">TG Archive se conecta a tu servidor de archivo cuando introduces una dirección de tu red local.</string>
+    <string name="local_network_permission_explanation">Archive TG se conecta a tu servidor de archivo cuando introduces una dirección de tu red local.</string>
 </resources>

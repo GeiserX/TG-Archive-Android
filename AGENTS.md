@@ -1,8 +1,8 @@
-# TG-Archive-Android: agent notes
+# Archive-TG-Android: agent notes
 
-TG Archive for Android is the read-only phone and tablet client for a self-hosted
-[Telegram-Archive](https://github.com/GeiserX/Telegram-Archive) server. Kotlin and Jetpack Compose.
-It is the Android counterpart of [TG-Archive-iOS](https://github.com/GeiserX/TG-Archive-iOS) and
+Archive TG for Android is the read-only phone and tablet client for a self-hosted
+[Archive-TG](https://github.com/GeiserX/Archive-TG) server. Kotlin and Jetpack Compose.
+It is the Android counterpart of [Archive-TG-iOS](https://github.com/GeiserX/Archive-TG-iOS) and
 aims for the same features. The design the code follows is [docs/DESIGN.md](docs/DESIGN.md), the
 feature map against the iOS app is [docs/PARITY.md](docs/PARITY.md), and the server routes the app
 uses are in [docs/API.md](docs/API.md). Read them before changing anything.
@@ -30,11 +30,11 @@ uses are in [docs/API.md](docs/API.md). Read them before changing anything.
 
 ## Naming and disclosure
 
-- The app is "TG Archive" everywhere: launcher label, store name, About screen. "Telegram" is never part
+- The app is "Archive TG" everywhere: launcher label, store name, About screen. "Telegram" is never part
   of the app name, store title, package name or icon.
-- The icon is the Telegram-Archive mark, the same as the iOS app's: an open ring that runs back around
+- The icon is the Archive-TG mark, the same as the iOS app's: an open ring that runs back around
   two message rows, in our teal. No paper plane. Never Telegram's own logo, in the icon or anywhere else.
-- Never call the app "unofficial": it is the official Android client of the Telegram-Archive project.
+- Never call the app "unofficial": it is the official Android client of the Archive-TG project.
   What it is not is a Telegram product.
 - The app talks only to the server the user enters. No analytics, ads, crash reporters or trackers.
 - Nothing in this repository names a private server, hostname, person or deployment: not in code, docs,

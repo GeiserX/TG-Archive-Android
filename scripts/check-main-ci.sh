@@ -9,7 +9,7 @@
 # that main's own green push run tested.
 set -euo pipefail
 sha=${1:?usage: $0 <commit-sha> [owner/repo]}
-repo=${2:-${GITHUB_REPOSITORY:-GeiserX/TG-Archive-Android}}
+repo=${2:-${GITHUB_REPOSITORY:-GeiserX/Archive-TG-Android}}
 
 # "identical" or "behind": the commit is main's head or one of its ancestors.
 status=$(gh api "repos/$repo/compare/main...$sha" --jq .status 2>/dev/null) || status=unknown

@@ -1,18 +1,18 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="TG-Archive-Android" width="100%">
+  <img src="docs/images/banner.svg" alt="Archive-TG-Android" width="100%">
 </p>
 
-<h1 align="center">TG-Archive-Android</h1>
+<h1 align="center">Archive-TG-Android</h1>
 
 <p align="center">
-  <a href="https://github.com/GeiserX/TG-Archive-Android/releases"><img src="https://img.shields.io/github/v/release/GeiserX/TG-Archive-Android?style=flat-square" alt="Release"></a>
-  <a href="https://github.com/GeiserX/TG-Archive-Android/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/GeiserX/TG-Archive-Android/ci.yml?style=flat-square&label=CI" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/GeiserX/TG-Archive-Android?style=flat-square" alt="License"></a>
+  <a href="https://github.com/GeiserX/Archive-TG-Android/releases"><img src="https://img.shields.io/github/v/release/GeiserX/Archive-TG-Android?style=flat-square" alt="Release"></a>
+  <a href="https://github.com/GeiserX/Archive-TG-Android/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/GeiserX/Archive-TG-Android/ci.yml?style=flat-square&label=CI" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/GeiserX/Archive-TG-Android?style=flat-square" alt="License"></a>
 </p>
 
-TG Archive is the Android reader for [Telegram-Archive](https://github.com/GeiserX/Telegram-Archive), the open-source server you run yourself to back up your chats. Point the app at your server, sign in, and read, search and open your archived chats on your Android phone or tablet. It is read-only: it never changes your archive.
+Archive TG is the Android reader for [Archive-TG](https://github.com/GeiserX/Archive-TG), the open-source server you run yourself to back up your chats. Point the app at your server, sign in, and read, search and open your archived chats on your Android phone or tablet. It is read-only: it never changes your archive.
 
-TG Archive is part of the open-source Telegram-Archive project. It is independent of Telegram.
+Archive TG is part of the open-source Archive-TG project. It is independent of Telegram.
 
 ## Screenshots
 
@@ -32,17 +32,17 @@ The app is in early development: this build is the scaffold, and the features be
 
 ## Quick start
 
-1. Run a Telegram-Archive server with its viewer turned on. The [Telegram-Archive documentation](https://github.com/GeiserX/Telegram-Archive) covers the install, viewer accounts and share links. A server outside your home network needs https.
-2. Download the APK from [GitHub Releases](https://github.com/GeiserX/TG-Archive-Android/releases) and open it on your phone. Android asks you to allow installs from that source once. Google Play and F-Droid are planned.
-3. Open TG Archive, enter your server's address or paste a share link, and sign in.
+1. Run an Archive-TG server with its viewer turned on. The [Archive-TG documentation](https://github.com/GeiserX/Archive-TG) covers the install, viewer accounts and share links. A server outside your home network needs https.
+2. Download the APK from [GitHub Releases](https://github.com/GeiserX/Archive-TG-Android/releases) and open it on your phone. Android asks you to allow installs from that source once. Google Play and F-Droid are planned.
+3. Open Archive TG, enter your server's address or paste a share link, and sign in.
 
 ### Build from source
 
 You need JDK 17 or later and the Android SDK (Android Studio installs both).
 
 ```bash
-git clone https://github.com/GeiserX/TG-Archive-Android.git
-cd TG-Archive-Android
+git clone https://github.com/GeiserX/Archive-TG-Android.git
+cd Archive-TG-Android
 ./gradlew assembleDebug   # the APK lands in app/build/outputs/apk/debug/
 ```
 
@@ -50,21 +50,21 @@ cd TG-Archive-Android
 
 - [Design](docs/DESIGN.md): the screens, the server routes each one uses, and the session rules.
 - [Parity with iOS](docs/PARITY.md): which features of the iPhone app are in the Android app.
-- [API](docs/API.md): the Telegram-Archive routes the app calls.
+- [API](docs/API.md): the Archive-TG routes the app calls.
 - [Agent and contributor notes](AGENTS.md): how to build, test and land a change.
 - [Security policy](SECURITY.md).
 
 ## Related projects
 
-- [Telegram-Archive](https://github.com/GeiserX/Telegram-Archive): the server that backs up your chats.
-- [TG-Archive-iOS](https://github.com/GeiserX/TG-Archive-iOS): the same reader for iPhone and iPad.
+- [Archive-TG](https://github.com/GeiserX/Archive-TG): the server that backs up your chats.
+- [Archive-TG-iOS](https://github.com/GeiserX/Archive-TG-iOS): the same reader for iPhone and iPad.
 
 ## Useful tools & discounts
 
-If you run a Telegram-Archive server for the app, these pair well with it:
+If you run an Archive-TG server for the app, these pair well with it:
 
 - **[pCloud](https://partner.pcloud.com/r/159820)** — encrypted cloud storage for an off-site copy of your archive.
-- **[Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB)** — a VPS to run your Telegram-Archive server; **up to 20% off** your first 12+ month plan (code `ZETQINFOOMAB`).
+- **[Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB)** — a VPS to run an Archive-TG server; **up to 20% off** your first 12+ month plan (code `ZETQINFOOMAB`).
 - **[CashPilot](https://github.com/GeiserX/CashPilot)** — another project by the same author: a self-hosted dashboard that puts idle homelab hardware to work.
 - More tools and discounts across GeiserX projects: **[geiserx.github.io/referrals](https://geiserx.github.io/referrals/)**.
 
