@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextRange
@@ -17,6 +19,7 @@ import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.feature.connect.FormActions
 import io.github.geiserx.tgarchive.session.Phase
 import io.github.geiserx.tgarchive.session.ServerAddress
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
@@ -153,10 +156,36 @@ class SignInScreenTest {
                 compose.waitForIdle()
             }
         }
+        node("username").performScrollTo().performClick()
+        assertAbove("username", "password", "pastePassword", "reveal")
         node("password").performScrollTo().performClick()
-        assertAbove("password", "pastePassword", "reveal")
+        assertAbove("password", "pastePassword", "reveal", "passwordHelp")
         node("linkTab").performScrollTo().performClick()
         node("token").performScrollTo().performClick()
         assertAbove("pasteToken")
+    }
+
+    @Test fun aRefusedSignInSaysSoRightUnderTheField() {
+        model.bind(phase, "reader")
+        val limited = mutableStateOf(false)
+        val actions = object : FormActions() {
+            override suspend fun signIn(username: String, password: String) = throw ArchiveException(ApiError.WrongCredentials)
+        }
+        compose.setContent { TGArchiveTheme { SignInForm(model, phase, actions, limited.value) {} } }
+        fun assertUnder(above: String) {
+            val banner = compose.onNodeWithTag(ErrorBannerTags.BANNER).assertIsDisplayed().fetchSemanticsNode()
+            val gap = banner.positionInRoot.y - node(above).fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+            val room = 24 * banner.layoutInfo.density.density
+            assertTrue("the answer stands $gap px under $above", gap in 0f..room)
+            compose.onNodeWithTag(ErrorBannerTags.MESSAGE, useUnmergedTree = true)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        }
+        node("password").performScrollTo().performTextInput("p")
+        node("submit").performClick()
+        compose.waitUntil { model.error == ApiError.WrongCredentials }
+        assertUnder("pastePassword")
+        compose.runOnIdle { limited.value = true }
+        node("linkTab").performScrollTo().performClick()
+        assertUnder("pasteToken")
     }
 }

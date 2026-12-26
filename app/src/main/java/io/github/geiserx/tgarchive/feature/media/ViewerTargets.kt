@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.feature.media
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.geiserx.tgarchive.media.MediaTarget
@@ -23,6 +24,10 @@ class ViewerTargets {
 
     private var opened by mutableStateOf<Items?>(null)
 
+    /** Grows each time the viewer closes: the thread under it then tries its failed pictures again. */
+    var closed by mutableIntStateOf(0)
+        private set
+
     /** Remember [selected] and its neighbours (in thread order, [selected] among them) for the viewer route. */
     fun open(selected: MediaTarget, neighbours: List<MediaTarget> = listOf(selected)) {
         val viewable = neighbours.filter { it.isViewable() }.distinctBy { Triple(it.ref, it.messageId, it.key) }
@@ -42,6 +47,7 @@ class ViewerTargets {
 
     fun close() {
         opened = null
+        closed++
     }
 
     companion object {

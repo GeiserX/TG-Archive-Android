@@ -247,6 +247,7 @@ Show a narrowing hint if the next offset exceeds 5000.
 | GET `/media/thumb/{size}/{ref}/{key}` | None | WebP thumbnail up to 320 px. iOS uses 400. Both 400 and 200 alias 320. Missing or unsupported previews can return 404. Keep the original playable. |
 | GET `/media/avatar/{ref}` | None. Server also accepts `photo_id` for history. | Chat image bytes. Ask only when avatar_url exists. Fall back to initials. |
 | GET `/media/avatar/{ref}/{message_id}` | None | Sender image bytes. Use the message ID and sender_avatar_url presence. Fall back to initials. |
+| GET `/api/custom-emoji` | `ids`: 1–100 document ids, separated by commas | An object by id. `alt` is the ordinary emoji that the custom one stands for, and a reaction `custom_<id>` shows it. An unknown id is left out. A failure or an older server (404) leaves a common sign. The app does not fetch the pictures. |
 
 Use `media.id` as the whole key, e.g. `7_video_note`.
 Use supplied URL fields only as availability hints. Rebuild under the selected base.
@@ -262,5 +263,5 @@ Never serve stale data after denial. For playback send the requested Range and s
 with Content-Range, 200 when the server supplies a complete file, and 416 for an unsatisfiable range.
 Keep partial responses out of the full-object cache. See [media rules](DESIGN.md#media-and-files).
 
-This is the complete iOS endpoint set. Fixtures for pinned lists, versions, custom emoji and per-chat stats exercise server data only.
+This is the iOS endpoint set, with `/api/custom-emoji` added. Fixtures for pinned lists, versions and per-chat stats exercise server data only.
 The reader displays embedded marks and exports individual files locally. It never calls chat export, transcript creation, admin or host-open routes.

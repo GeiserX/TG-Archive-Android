@@ -398,6 +398,27 @@ class ArchiveShellTest {
     }
 
     @Test
+    fun aPhoneNeverShowsThePromptOfTheEmptyPane() {
+        compose.setContent { Shell(phone) }
+        compose.mainClock.autoAdvance = false
+        fun tapAndWatch(action: () -> Unit) {
+            action()
+            repeat(60) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithTag(ShellTags.CHATS_EMPTY_DETAIL).assertDoesNotExist()
+                compose.onNodeWithTag(ShellTags.SEARCH_EMPTY_DETAIL).assertDoesNotExist()
+            }
+        }
+        fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        tapAndWatch { compose.onNodeWithTag("open.a").performClick() }
+        tapAndWatch { back() }
+        tapAndWatch { compose.onNodeWithTag(ShellTags.TAB_SEARCH).performClick() }
+        tapAndWatch { compose.onNodeWithTag("search.open").performClick() }
+        tapAndWatch { back() }
+        compose.onNodeWithTag("search").assertIsDisplayed()
+    }
+
+    @Test
     fun aRailStaysBesideTheThread() {
         for (size in listOf(medium, tablet)) {
             if (size == medium) compose.setContent { Shell(railSize) } else compose.runOnIdle { railSize = tablet }

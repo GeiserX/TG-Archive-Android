@@ -19,6 +19,7 @@ import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -165,6 +166,7 @@ private fun ShellTabs(
         ShellTab.SEARCH -> state.searchDetail != null
         ShellTab.SETTINGS -> false
     }
+    LaunchedEffect(session, state.tab) { screens.onTab(session, state.tab) }
     val labels = ShellTab.entries.associateWith { stringResource(it.label) }
     NavigationSuiteScaffold(
         modifier = modifier,
@@ -285,7 +287,8 @@ private fun ThreadPane(
     open: (Route) -> Unit,
 ) {
     if (detail == null) {
-        EmptyDetailPrompt(empty)
+        // One pane still draws this one for a moment while it changes to the list.
+        if (twoPane) EmptyDetailPrompt(empty)
         return
     }
     // The slot includes the tab: the same thread open under Chats and Search

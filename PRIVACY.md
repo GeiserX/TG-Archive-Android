@@ -18,7 +18,7 @@ Archive TG is a read-only reader for an Archive-TG server that you run yourself.
 
 None of this is included in Android backups or in a transfer to a new device.
 
-Signing out asks your server to end the session and removes the session, the cache and the temporary file copies from the device. The server addresses and the usernames stay, so the next sign-in can fill them in; uninstalling removes them. If your server does not confirm the sign-out, the device is still cleared, and the session on the server may stay open until it expires. If the device refuses to delete the saved session, the app says so and asks you to try again. Settings also has Clear Cache. Uninstalling the app removes everything it stored in its own storage.
+Signing out asks your server to end the session and removes the session, the cache and the temporary file copies from the device. The server addresses and the usernames stay, so the next sign-in can fill them in; uninstalling removes them. If your server does not confirm the sign-out, the device is still cleared, and the session on the server may stay open until it expires. If the device refuses to delete the saved session, the app says so and asks you to try again. If it refuses to delete the cached pictures, the app says so, does not use them again and tries to delete them the next time it starts. Settings also has Clear Cache. Uninstalling the app removes everything it stored in its own storage.
 
 A file you save with Save As goes where you choose, such as Downloads or a cloud drive. It is yours from then on: signing out or uninstalling does not delete it, and the place you chose decides who else can see it. If you sign out or clear the cache during a save and that place does not answer, an unfinished file can stay there.
 

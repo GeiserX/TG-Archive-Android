@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -31,7 +32,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.tgarchive.R
@@ -53,6 +57,9 @@ import java.util.Date
 
 private val SenderAvatar = 34.dp
 
+/** The free side of a message, across from its sender's. The centred lines keep it free on both sides. */
+internal val RowMargin = 44.dp
+
 @Composable
 internal fun MessageRow(
     row: ThreadRow,
@@ -64,6 +71,10 @@ internal fun MessageRow(
     onCaption: (Long, LayoutCoordinates) -> Unit = { _, _ -> },
     /** Nothing older is in the archive. */
     first: Boolean = false,
+    /** How far own messages stand from the end, so that the arrow to the newest one covers none. Up to [RowMargin]. */
+    aside: () -> Dp = { 0.dp },
+    /** Hears the height of the message itself, without the day or the line over it. */
+    onHeight: ((Int) -> Unit)? = null,
     jump: (Long) -> Unit,
 ) {
     if (row.hidden) return
@@ -74,11 +85,15 @@ internal fun MessageRow(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (first) Text(
-            stringResource(if (topic == null) R.string.chat_start else R.string.chat_topic_start), Modifier.padding(top = 8.dp, bottom = 12.dp),
+            stringResource(if (topic == null) R.string.chat_start else R.string.chat_topic_start),
+            Modifier.padding(start = RowMargin, end = RowMargin, top = 8.dp, bottom = 12.dp), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (row.startsDay) {
-            DayHeader(row.message.date.atZone(ZoneId.systemDefault()).toLocalDate())
+            // As a service message, so the arrow covers no part of a long date.
+            Box(Modifier.padding(horizontal = RowMargin)) {
+                DayHeader(row.message.date.atZone(ZoneId.systemDefault()).toLocalDate())
+            }
             Spacer(Modifier.height(8.dp))
         }
         val shape = bubbleShape(message.isOutgoing, row.startsRun, row.endsRun)
@@ -89,14 +104,16 @@ internal fun MessageRow(
         val outline = if (highlight) {
             Modifier.border(2.dp, ArchiveTheme.colors.anchorStroke, if (message.service) ArchiveShape.capsule else shape)
         } else Modifier
+        val measured = if (onHeight != null) Modifier.onSizeChanged { onHeight(it.height) } else Modifier
         if (message.service) {
-            Box(tag.then(outline)) { ServiceRow(message) }
+            // Both sides stay free, so the arrow covers none, and a long one keeps its lines when the arrow comes.
+            Box(measured.padding(horizontal = RowMargin).then(tag).then(outline)) { ServiceRow(message) }
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(
-                    start = if (message.isOutgoing) 44.dp else 0.dp,
-                    end = if (message.isOutgoing) 0.dp else 44.dp,
-                ),
+                // Moved, not made narrower, so no line breaks elsewhere and no message moves up or down. Read as the
+                // row is placed: the arrow then never shows a frame before the room is there.
+                if (message.isOutgoing) measured.fillMaxWidth().padding(start = RowMargin).offset { IntOffset(-aside().roundToPx(), 0) }
+                else measured.fillMaxWidth().padding(end = RowMargin),
                 horizontalArrangement = if (message.isOutgoing) Arrangement.End else Arrangement.Start,
             ) {
                 if (avatar) {
@@ -154,7 +171,7 @@ private fun MessageBubble(
             CompositionLocalProvider(LocalPictureAlpha provides pictureAlpha) {
                 MediaCell(content, message.id, context, Modifier, onPicture)
             }
-            if (reactions) FlowWithFooter(null, Modifier.padding(top = 4.dp)) { ReactionChips(message, onThread = true) }
+            if (reactions) FlowWithFooter(null, Modifier.padding(top = 4.dp)) { ReactionChips(message, context, onThread = true) }
         }
         return
     }
@@ -176,6 +193,8 @@ private fun MessageBubble(
                 val picture = content.isPicture && shown
                 val slot = when {
                     picture || content is MessageContent.Location && content.map(context) != null -> Modifier.bubbleEdge()
+                    // The download button stands at the bubble's end.
+                    content is MessageContent.Document -> Modifier.bubbleStretch()
                     // The box that says why a file is missing is as wide as its caption.
                     after && content.isPicture -> Modifier.bubbleStretch()
                     else -> Modifier
@@ -191,7 +210,7 @@ private fun MessageBubble(
                 else TextWithFooter(footer, place) { line -> EntityText(text, entities) { line.result = it } }
             }
             if (preview != null) LinkCard(preview, Modifier.bubbleStretch())
-            if (reactions) FlowWithFooter(footer) { ReactionChips(message) }
+            if (reactions) FlowWithFooter(footer) { ReactionChips(message, context) }
             // The time stands under a card. A message with nothing to show still says when it was sent.
             else if (preview != null || !after && album.isEmpty() && content == MessageContent.None) FlowWithFooter(footer) {}
         }
@@ -233,7 +252,7 @@ private fun ReplyQuote(quote: Quote, jump: (Long) -> Unit, modifier: Modifier) {
 }
 
 @Composable
-private fun ReactionChips(message: Message, onThread: Boolean = false) {
+private fun ReactionChips(message: Message, context: CellContext, onThread: Boolean = false) {
     val removed = message.takenBack
     val locale = LocalConfiguration.current.locales[0]
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
@@ -247,8 +266,9 @@ private fun ReactionChips(message: Message, onThread: Boolean = false) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (chip.emoji.startsWith("custom_")) {
-                val label = stringResource(R.string.chat_reaction_custom)
-                Text("✨", Modifier.clearAndSetSemantics { contentDescription = label }, style = style)
+                val stand = chip.customId?.let(context.emoji)
+                val label = listOfNotNull(stringResource(R.string.chat_reaction_custom), stand).joinToString(" ")
+                Text(stand ?: "✨", Modifier.clearAndSetSemantics { contentDescription = label }, style = style)
             } else Text(chip.emoji, style = style)
             Text(numbers.format(chip.count), style = style)
         }

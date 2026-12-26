@@ -1,18 +1,30 @@
 package io.github.geiserx.tgarchive.feature.topics
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -24,9 +36,12 @@ import io.github.geiserx.tgarchive.feature.chats.chat
 import io.github.geiserx.tgarchive.feature.chats.session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
+import io.github.geiserx.tgarchive.ui.shared.relativeDate
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import java.time.Instant
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +101,37 @@ class TopicsTest {
         // A closed topic still opens.
         compose.onNodeWithTag(TopicListTags.row(3)).performClick()
         assertEquals(listOf(Route.Thread("club", topicId = 3)), opened)
+    }
+
+    @Test
+    fun atLargeTextTheDateStandsUnderTheTitleSoNoWordBreaks() {
+        val sent = Instant.parse("2019-12-14T12:00:00Z")
+        val topics = listOf(
+            Topic(id = 1, title = "Electronics", messageCount = 10, lastMessageDate = sent),
+            Topic(id = 2, title = "Woodworking", isClosed = true, messageCount = 9, lastMessageDate = sent),
+        )
+        var date = ""
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                TGArchiveTheme(dynamicColor = false) {
+                    date = relativeDate(sent)
+                    Column(Modifier.width(320.dp)) { for (topic in topics) TopicRow(topic, selected = false, onClick = {}) }
+                }
+            }
+        }
+        for (topic in topics) {
+            val title = compose.onNodeWithText(topic.title!!, useUnmergedTree = true)
+            val layouts = mutableListOf<TextLayoutResult>()
+            title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
+            assertEquals(topic.title, 1, layouts.single().lineCount)
+            assertEquals(topic.title, topic.title.length, layouts.single().getLineEnd(0, visibleEnd = true))
+            assertFalse(topic.title, layouts.single().isLineEllipsized(0))
+            val under = compose.onNode(
+                hasText(date) and hasAnyAncestor(hasTestTag(TopicListTags.row(topic.id))), useUnmergedTree = true,
+            ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val over = title.fetchSemanticsNode().boundsInRoot
+            assertTrue("$over, then $under", under.top >= over.bottom && under.left == over.left)
+        }
     }
 
     @Test

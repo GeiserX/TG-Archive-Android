@@ -101,7 +101,7 @@ fun SearchRow(
                     RowDate(hit)
                 }
             }
-            Byline(hit)
+            Byline(hit, title)
             Snippet(hit, query, maxLines = if (large) 6 else 3)
             if (hit.isDeleted) {
                 Label(
@@ -156,10 +156,10 @@ private fun RowDate(hit: SearchResult) {
     )
 }
 
-/** The sender, and the topic for a forum hit. */
+/** The sender, and the topic for a forum hit. A direct chat already has the other person's name as its [title]. */
 @Composable
-private fun Byline(hit: SearchResult) {
-    val sender = hit.senderName?.trim()?.takeIf { it.isNotEmpty() }
+private fun Byline(hit: SearchResult, title: String) {
+    val sender = hit.senderName?.trim()?.takeIf { it.isNotEmpty() && !(hit.chat.type == "private" && it == title.trim()) }
     val topic = hit.topicTitle?.trim()?.takeIf { it.isNotEmpty() }
     if (sender == null && topic == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

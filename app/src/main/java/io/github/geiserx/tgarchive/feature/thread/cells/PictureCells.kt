@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.thread.cells
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,12 +23,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +46,7 @@ import io.github.geiserx.tgarchive.api.MediaRequest
 import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.MessageMedia
+import io.github.geiserx.tgarchive.api.retryAfter
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
 import io.github.geiserx.tgarchive.media.MediaTarget
 import io.github.geiserx.tgarchive.media.PlaybackStatus
@@ -53,6 +57,7 @@ import io.github.geiserx.tgarchive.ui.navigation.LoadStopped
 import io.github.geiserx.tgarchive.ui.navigation.LocalSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.ArchiveShape
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
+import kotlinx.coroutines.delay
 
 /** What Coil loads for [file], or null when it may not load. Resolve opaque keys only after access checks; never use a URL from the message. */
 @Composable
@@ -74,6 +79,10 @@ private fun failureText(error: Throwable): Int = when ((error as? HttpException)
     else -> if (generateSequence(error) { it.cause }.any { it is LeftForViewer }) R.string.media_open else R.string.media_failed
 }
 
+/** When the server takes the next try after [error], on `SystemClock.elapsedRealtime()`: now, or after the pause it asked for. */
+private fun nextTry(error: Throwable): Long =
+    SystemClock.elapsedRealtime() + (retryAfter((error as? HttpException)?.response?.headers?.get("Retry-After")) ?: 0)
+
 /** How opaque a picture is: less in a deleted message. The words and marks over it stay solid. */
 internal val LocalPictureAlpha = compositionLocalOf { 1f }
 
@@ -82,6 +91,12 @@ internal val LocalPictureAlpha = compositionLocalOf { 1f }
  * first and the original replaces it once loaded. If the original fails, the
  * thumbnail stays. A refusal (403) is final: after one for the thumbnail
  * nothing else is requested, and one for the original is always shown.
+ *
+ * [loading] shows until there is a picture or none is to come, once that takes
+ * long enough to notice: a picture from the cache must not flicker.
+ *
+ * A picture that could not load tries again when the reader comes back from the viewer, but not
+ * in a pause the server asked for. One that is refused or missing does not.
  *
  * An edit can replace a file under the same key. Only the URL the server
  * supplies tells, so a new one starts the picture over.
@@ -93,6 +108,7 @@ internal fun ArchivePicture(
     thumbnail: Boolean,
     scale: ContentScale = ContentScale.Crop,
     sharpen: Boolean = false,
+    loading: @Composable () -> Unit = {},
     overlay: @Composable () -> Unit = {},
     fallback: @Composable (Int) -> Unit,
 ) = key(file.id, file.url) {
@@ -105,12 +121,28 @@ internal fun ArchivePicture(
     // Refused by the server, or ended by Clear Cache: the original does not load either.
     var final by remember(model) { mutableStateOf(false) }
     var originalFailure by remember(original) { mutableIntStateOf(0) }
+    var originalShown by remember(original) { mutableStateOf(false) }
+    var pausedUntil by remember(model) { mutableLongStateOf(0) }
+    val closed = context.viewerClosed()
+    var tried by remember { mutableIntStateOf(closed) }
+    LaunchedEffect(closed) {
+        // Not at the start: a load that failed at once must keep its answer.
+        if (tried == closed) return@LaunchedEffect
+        tried = closed
+        if (SystemClock.elapsedRealtime() < pausedUntil) return@LaunchedEffect
+        // The original can show without its thumbnail, and must not go away for it.
+        if (failure == R.string.media_failed && (!originalShown || originalFailure != 0)) {
+            failure = 0
+            final = false
+        }
+        if (originalFailure == R.string.media_failed) originalFailure = 0
+    }
     val problem = if (model == null || loader == null) R.string.media_missing else failure
     val refused = R.string.media_downloads_off
     val shown = loaded
     val tooBig = (file.fileSize ?: 0) > LIST_ORIGINAL_BYTES
     val sharpens = original != null && !tooBig && originalFailure == 0 && !final && (problem != 0 || shown != null)
-    Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
+    if (problem == 0 || sharpens) Box(Modifier.fillMaxSize().alpha(LocalPictureAlpha.current)) {
         if (problem == 0) AsyncImage(
             model = model,
             imageLoader = checkNotNull(loader),
@@ -121,9 +153,13 @@ internal fun ArchivePicture(
             onError = {
                 failure = failureText(it.result.throwable)
                 final = failure == refused || it.result.throwable is LoadStopped
+                pausedUntil = nextTry(it.result.throwable)
             },
         )
-        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale) { originalFailure = it }
+        if (sharpens) Original(checkNotNull(original), checkNotNull(loader), file, shown, scale, { originalShown = true }) {
+            originalFailure = failureText(it)
+            pausedUntil = maxOf(pausedUntil, nextTry(it))
+        }
     }
     if (problem != 0) {
         if (!sharpens) fallback(when {
@@ -136,12 +172,35 @@ internal fun ArchivePicture(
         if (originalFailure == refused) Box(Modifier.fillMaxSize().padding(6.dp)) { Badge(stringResource(refused), Modifier) }
         if (shown != null) overlay()
     }
+    // Without a thumbnail the original is the first picture.
+    if (shown == null && !originalShown && (problem == 0 || sharpens)) {
+        var slow by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(LOADING_AFTER_MS)
+            slow = true
+        }
+        if (slow) loading()
+    }
 }
+
+private const val LOADING_AFTER_MS = 300L
+
+/** Says that a picture is on its way. The picture's own description is enough for a screen reader. */
+@Composable
+internal fun PictureLoading(color: Color, size: Dp = 36.dp) {
+    CircularProgressIndicator(Modifier.size(size).clearAndSetSemantics { testTag = PICTURE_LOADING_TAG }, color = color)
+}
+
+internal const val PICTURE_LOADING_TAG = "picture.loading"
+
+/** Around the play button, which stands in the middle. */
+private val LOADING_AROUND_PLAY = 60.dp
 
 /** The original over a thumbnail of [shown] pixels, unless that one already fills the cell. */
 @Composable
 private fun Original(
-    model: String, loader: ImageLoader, file: MessageMedia, shown: IntSize?, scale: ContentScale, onError: (Int) -> Unit,
+    model: String, loader: ImageLoader, file: MessageMedia, shown: IntSize?, scale: ContentScale,
+    onSuccess: () -> Unit, onError: (Throwable) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val stretched = shown == null || shown.width < constraints.maxWidth || shown.height < constraints.maxHeight
@@ -163,7 +222,7 @@ private fun Original(
         key(width, height) {
             AsyncImage(
                 model = request, imageLoader = loader, contentDescription = null, modifier = Modifier.fillMaxSize(),
-                contentScale = scale, onError = { onError(failureText(it.result.throwable)) },
+                contentScale = scale, onSuccess = { onSuccess() }, onError = { onError(it.result.throwable) },
             )
         }
     }
@@ -214,9 +273,13 @@ internal fun PictureTile(target: MediaTarget, context: CellContext, modifier: Mo
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        ArchivePicture(file, context, thumbnail = true, sharpen = photo) {
+        val words = if (faded) LocalContentColor.current else Color.White
+        ArchivePicture(
+            file, context, thumbnail = true, sharpen = photo,
+            loading = { if (photo) PictureLoading(words) else PictureLoading(words, LOADING_AROUND_PLAY) },
+        ) {
             if (photo) Text(
-                stringResource(it), Modifier.padding(12.dp), color = if (faded) LocalContentColor.current else Color.White, textAlign = TextAlign.Center,
+                stringResource(it), Modifier.padding(12.dp), color = words, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -347,7 +410,10 @@ internal fun VideoNoteCell(target: MediaTarget, context: CellContext, modifier: 
                     if (context.videoSurface != null && (playing || state?.status == PlaybackStatus.PAUSED)) {
                         context.videoSurface(target)
                     } else {
-                        ArchivePicture(file, context, thumbnail = true) {}
+                        val ring = if (LocalPictureAlpha.current < 1f) LocalContentColor.current else Color.White
+                        ArchivePicture(file, context, thumbnail = true, loading = {
+                            if (state?.status != PlaybackStatus.LOADING) PictureLoading(ring, LOADING_AROUND_PLAY)
+                        }) {}
                     }
                     if (state?.status == PlaybackStatus.LOADING) CircularProgressIndicator(color = Color.White)
                     else if (!playing || context.videoSurface == null) PlayGlyph(playing)
@@ -381,6 +447,8 @@ internal fun MessageMedia.drawableSticker(): Boolean {
     return mime.startsWith("image/") || name.endsWith(".webp") || name.endsWith(".png")
 }
 
+private const val STICKER_SIDE = 172f
+
 @Composable
 internal fun StickerCell(
     sticker: MessageContent.Sticker, context: CellContext, modifier: Modifier, footer: (@Composable () -> Unit)?,
@@ -392,19 +460,45 @@ internal fun StickerCell(
         return
     }
     val label = listOfNotNull(stringResource(R.string.preview_kind_sticker), sticker.emoji).joinToString(" ")
-    Box(modifier.width(172.dp).aspectRatio(1f)) {
-        Box(
-            Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            val fallback: @Composable () -> Unit = {
-                Text(sticker.emoji ?: "☺", Modifier.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
-            }
-            if (file.drawableSticker()) {
-                // The session loader supplies AnimatedImageDecoder on API 28+.
-                ArchivePicture(file, context, thumbnail = false, ContentScale.Fit) { fallback() }
-            } else fallback()
+    val emoji: @Composable (Modifier) -> Unit = {
+        Text(sticker.emoji ?: "☺", it.alpha(LocalPictureAlpha.current), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1)
+    }
+    if (!file.drawableSticker()) {
+        // Only the emoji shows, so the time stands right under that.
+        Column(modifier, horizontalAlignment = Alignment.End) {
+            emoji(Modifier.clearAndSetSemantics { contentDescription = label })
+            footer?.invoke()
         }
-        if (footer != null) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
+        return
+    }
+    val w = file.width ?: 0
+    val h = file.height ?: 0
+    // As wide or high as before, and the other side only as long as the sticker. The least width leaves room for the time.
+    val ratio = if (w > 0 && h > 0) w.toFloat() / h else 1f
+    val width = (STICKER_SIDE * ratio).coerceIn(STICKER_SIDE * 0.6f, STICKER_SIDE)
+    val height = (STICKER_SIDE / ratio).coerceIn(STICKER_SIDE * 0.4f, STICKER_SIDE)
+    var failed by remember(file, context) { mutableStateOf(false) }
+    // At a larger font the emoji outgrows the box of the sticker and runs into the time in its corner.
+    // Then the time stands under it. The picture keeps its place in the code, and so what it knows about its failure.
+    val under = failed && LocalDensity.current.fontScale > 1f
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        Box(if (under) Modifier else Modifier.size(width.dp, height.dp)) {
+            Box(
+                (if (under) Modifier else Modifier.fillMaxSize()).clearAndSetSemantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                // The session loader supplies AnimatedImageDecoder on API 28+.
+                val color = LocalContentColor.current
+                ArchivePicture(file, context, thumbnail = false, ContentScale.Fit, loading = { PictureLoading(color) }) {
+                    emoji(Modifier)
+                    DisposableEffect(Unit) {
+                        failed = true
+                        onDispose { failed = false }
+                    }
+                }
+            }
+            if (footer != null && !under) Box(Modifier.align(Alignment.BottomEnd)) { footer() }
+        }
+        if (under) footer?.invoke()
     }
 }

@@ -123,7 +123,7 @@ private fun Title(chat: Chat, title: String, maxLines: Int, modifier: Modifier =
 }
 
 @Composable
-private fun DateText(text: String) {
+internal fun DateText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,

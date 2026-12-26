@@ -9,6 +9,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
+import okhttp3.Headers.Companion.headersOf
 
 internal enum class Operation { GET, CHECK, PASSWORD, TOKEN, LOGOUT }
 internal class PublicAddress : UnknownHostException()
@@ -30,6 +31,9 @@ internal fun retryAfter(headers: Headers, now: Long = System.currentTimeMillis()
     val wait = if (seconds != null) seconds.coerceIn(0, 366L * 24 * 3600) * 1000 else headers.getDate("Retry-After")?.let { it.time - now }
     return wait?.takeIf { it > 0 }
 }
+
+/** [retryAfter] for the value of the header alone. */
+internal fun retryAfter(value: String?): Long? = value?.let { retryAfter(headersOf("Retry-After", it)) }
 
 internal fun statusError(status: Int, operation: Operation, body: String, retryAt: Long? = null): ApiError = when (status) {
     400, 422 -> ApiError.InvalidRequest

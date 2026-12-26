@@ -76,7 +76,10 @@ class AppScreens(
     /** Grows by one each time a chat turned out to be gone. */
     val chatsChanged: StateFlow<Long> = changed.asStateFlow()
 
-    private class Kept(val generation: Long, val targets: ViewerTargets = ViewerTargets(), val known: KnownChats = KnownChats())
+    private class Kept(val generation: Long, val targets: ViewerTargets = ViewerTargets(), val known: KnownChats = KnownChats()) {
+        /** Grows each time the reader is on another tab than Chats. */
+        var leftChats = 0
+    }
     private var kept: Kept? = null
 
     /** What the screens of [session] share. A new session starts with nothing. */
@@ -95,6 +98,10 @@ class AppScreens(
         if (kept?.generation != generation) kept = null
     }
 
+    override fun onTab(session: Session, tab: ShellTab) {
+        if (tab != ShellTab.CHATS) kept(session).leftChats++
+    }
+
     @Composable
     override fun ChatList(
         session: Session,
@@ -104,7 +111,10 @@ class AppScreens(
         onBack: (() -> Unit)?,
     ) {
         val changes by chatsChanged.collectAsStateWithLifecycle()
-        ChatListScreen(session, archived, selected, onOpen, onBack, refreshKey = changes, onChat = kept(session).known::add)
+        val kept = kept(session)
+        ChatListScreen(
+            session, archived, selected, onOpen, onBack, refreshKey = changes, onChat = kept.known::add, left = kept.leftChats,
+        )
     }
 
     @Composable
@@ -167,6 +177,7 @@ class AppScreens(
             videoSurface = { target ->
                 PlaybackVideoSurface(playback, target, Modifier.fillMaxSize())
             },
+            viewerClosed = { targets.closed },
         )
     }
 

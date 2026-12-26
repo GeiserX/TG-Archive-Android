@@ -15,15 +15,16 @@
     <string name="api_error_not_an_archive_server">Esto no parece un servidor de Archive-TG.</string>
     <string name="api_error_https_required">Los servidores remotos necesitan https. Pon tu servidor detrás de un proxy inverso con certificado.</string>
     <string name="api_error_timed_out">Tu servidor ha tardado demasiado en responder.</string>
-    <string name="api_error_certificate">Este dispositivo no confía en el certificado de tu servidor. Tu servidor necesita un certificado de una autoridad pública, como Let\'s Encrypt.</string>
+    <string name="api_error_certificate">Este dispositivo no confía en el certificado de tu servidor. Tu servidor necesita un certificado de una autoridad pública, como Let\'s Encrypt. Una dirección de casa, como 192.168.1.20, no puede tener uno, así que tu servidor también necesita un nombre de dominio.</string>
     <string name="api_error_offline">No se puede conectar con tu servidor. Comprueba tu conexión y que tu servidor esté encendido.</string>
     <string name="api_error_decoding">Tu servidor ha enviado una respuesta que esta versión no sabe leer.</string>
     <string name="api_error_storage">Archive TG no ha podido leer o guardar sus datos en este dispositivo. Comprueba el espacio libre y vuelve a intentarlo, o cierra la app y ábrela de nuevo.</string>
+    <string name="api_error_cache_kept">Archive TG no ha podido borrar las imágenes guardadas en este dispositivo. No volverá a usarlas e intentará borrarlas la próxima vez que se abra.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Escribe la dirección de tu servidor, como archive.example.com, o pega un enlace compartido.</string>
     <string name="session_error_proxy_auth_unsupported">Esta versión no admite el inicio de sesión mediante proxy.</string>
     <string name="session_error_wrong_credentials">Usuario o contraseña incorrectos.</string>
-    <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado.</string>
+    <string name="session_error_invalid_link">Este enlace no es válido, se ha revocado o ha caducado. Pega el enlace completo o pide uno nuevo.</string>
     <string name="session_error_other_server">Este enlace es de otro servidor. Toca Otro servidor y pégalo allí.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Tu inicio de sesión sigue guardado en este dispositivo</string>
@@ -105,6 +106,7 @@
     <string name="settings_stats_messages">Mensajes</string>
     <string name="settings_stats_media">Archivos multimedia</string>
     <string name="settings_stats_last_backup">Última copia</string>
+    <string name="settings_stats_hidden">Tu servidor no muestra las cifras del archivo.</string>
     <string name="settings_clear_cache">Borrar caché</string>
     <string name="settings_clear_cache_done">Caché borrada</string>
     <string name="settings_clear_cache_footer">Elimina las fotos y los archivos guardados en este dispositivo. Se vuelven a descargar al abrirlos.</string>
@@ -239,7 +241,7 @@
     <string name="chat_reply_to">Respuesta a %1$s: %2$s</string>
     <string name="chat_service">Evento del chat</string>
     <string name="chat_reaction_custom">Emoji personalizado</string>
-    <string name="chat_reactions_taken_back">Retiradas: %1$d</string>
+    <string name="chat_reactions_taken_back">Reacciones retiradas: %1$d</string>
     <string name="chat_jump_to_latest">Ir al final</string>
     <string name="chat_unavailable">Este chat ya no está disponible para este acceso</string>
     <string name="chat_unavailable_ok">Aceptar</string>
@@ -261,6 +263,10 @@
     <string name="chat_media_not_downloaded">Aún no descargado</string>
     <string name="chat_media_details_not_archived">Detalles no archivados</string>
     <string name="chat_location_unavailable">Ubicación no disponible</string>
+    <string name="chat_location_no_app">No hay ninguna app de mapas en este dispositivo</string>
+    <string name="chat_location_map">Mapa</string>
+    <string name="chat_live_location_last">Última posición: %1$s</string>
+    <string name="chat_live_location_sent">Enviada: %1$s</string>
     <string name="chat_location_open_in_maps">Abrir en Mapas</string>
     <!-- The media viewer and in-place playback. -->
     <string name="media_viewer_done">Listo</string>
@@ -275,7 +281,7 @@
     <string name="media_save_as">Guardar como…</string>
     <string name="media_saved">Guardado: %1$s</string>
     <string name="media_saved_unnamed">Guardado</string>
-    <string name="media_saved_copy_note">Una copia que guardes se queda donde la guardaste aunque cierres la sesión.</string>
+    <string name="media_saved_copy_note">Una copia que guardes se queda donde la guardaste. Archive TG nunca la borra.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Elige un chat</string>
     <string name="split_chats_empty_message">Elige un chat de la lista para leerlo aquí.</string>

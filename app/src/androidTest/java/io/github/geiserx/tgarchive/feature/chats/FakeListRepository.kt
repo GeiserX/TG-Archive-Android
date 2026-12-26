@@ -11,6 +11,7 @@ import io.github.geiserx.tgarchive.api.model.ArchiveStats
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.ChatsPage
 import io.github.geiserx.tgarchive.api.model.Folder
+import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.SearchPage
 import io.github.geiserx.tgarchive.api.model.Topic
 import kotlinx.coroutines.CompletableDeferred
@@ -32,6 +33,8 @@ class FakeListRepository(
     var folders: () -> List<Folder> = { emptyList() },
     var topics: (String) -> List<Topic> = { emptyList() },
     var chat: (String) -> Chat = { throw ArchiveException(ApiError.NotFound) },
+    var messages: () -> List<Message> = { emptyList() },
+    var source: (MediaRequest) -> MediaSource = { MediaSource.Missing },
 ) : ArchiveRepository {
     val calls: MutableList<ChatsCall> = java.util.Collections.synchronizedList(mutableListOf())
     @Volatile var sideCalls = 0
@@ -66,10 +69,10 @@ class FakeListRepository(
 
     override suspend fun chat(ref: String): Chat = chat.invoke(ref)
     override suspend fun messages(ref: String, limit: Int, cursor: Cursor, topicId: Long?): MessagePage =
-        MessagePage(emptyList(), 0)
+        MessagePage(messages.invoke(), 0)
     override suspend fun search(query: String, limit: Int, offset: Int): SearchPage = error("unused")
-    override suspend fun stats(): ArchiveStats = error("unused")
-    override fun source(request: MediaRequest): MediaSource = MediaSource.Missing
+    override suspend fun stats(): ArchiveStats = ArchiveStats()
+    override fun source(request: MediaRequest): MediaSource = source.invoke(request)
 }
 
 fun chat(ref: String, title: String = ref, forum: Boolean = false) = Chat(ref = ref, title = title, isForum = forum)

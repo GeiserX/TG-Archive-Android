@@ -36,6 +36,8 @@ object RelativeDate {
         DAY_MONTH("dMMM"),
         DAY_MONTH_YEAR("dMMMy"),
         NUMERIC_DATE("yMd"),
+        DATE_TIME_12("dMMMyhm"),
+        DATE_TIME_24("dMMMyHm"),
     }
 
     /**
@@ -94,4 +96,12 @@ fun relativeDate(date: Instant, now: Instant = Instant.now()): String {
         is24Hour = is24Hour,
         render = { skeleton, local -> RelativeDate.icu(locale, skeleton, local) },
     )
+}
+
+/** [date] in full, with its year and time, in the app's language and the device's time zone. */
+@Composable
+fun dateAndTime(date: Instant): String {
+    val skeleton = if (DateFormat.is24HourFormat(LocalContext.current)) RelativeDate.Skeleton.DATE_TIME_24
+        else RelativeDate.Skeleton.DATE_TIME_12
+    return RelativeDate.icu(LocalLocale.current.platformLocale, skeleton, date.atZone(ZoneId.systemDefault()))
 }

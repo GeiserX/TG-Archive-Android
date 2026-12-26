@@ -58,10 +58,11 @@ object MediaIntents {
 
     fun uri(context: Context, file: StagedFile): Uri = FileProvider.getUriForFile(context, authority(context), file.file)
 
-    /** Opens a document in an app that reads its type. */
+    /** Opens a document in an app that reads its type, under the name it was sent with. */
     fun view(context: Context, file: StagedFile): Intent =
         Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri(context, file), file.mimeType)
+            .putExtra(Intent.EXTRA_TITLE, file.displayName)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
     /** The system share sheet, with the file's name and preview. */

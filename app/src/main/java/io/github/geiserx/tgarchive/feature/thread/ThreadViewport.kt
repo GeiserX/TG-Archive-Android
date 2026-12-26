@@ -34,6 +34,12 @@ internal class ThreadViewport(
     var takeover by mutableIntStateOf(0)
         private set
 
+    /** The messages stand in their place, so they can be drawn. A resize does not hide them again. */
+    val shown: Boolean get() = ready || measured != IntSize.Zero
+
+    /** How high the newest message is, without the day over it. */
+    var newest by mutableIntStateOf(0)
+
     /** How far the reader has moved the list, added up. */
     var dragged = 0f
         private set
@@ -102,7 +108,7 @@ internal fun PlaceMessages(
     window: MessageWindow,
     rows: ThreadRows,
 ) {
-    HoldPlace(viewport, list, placement.anchor, rows)
+    HoldPlace(viewport, list, placement.anchor, rows, complete = !window.hasOlder)
     val density = LocalDensity.current.density
     val latest by rememberUpdatedState(window)
     val latestRows by rememberUpdatedState(rows)
@@ -176,6 +182,9 @@ private class Held {
 
     /** [ThreadViewport.dragged] at that moment. */
     var dragged = 0f
+
+    /** Nothing older was left to load, so the first row said so. */
+    var complete = false
 }
 
 /**
@@ -184,9 +193,13 @@ private class Held {
  * can put rows above it. A newer page goes by ID, and in a forum or an imported
  * chat a higher ID can have an older date. The list itself holds only its first
  * visible row, so rows that come in below that one push the rest away.
+ *
+ * The line for the start of the archive is the exception. When the last page
+ * turns out empty, that line is all that comes, over the first row. A reader who
+ * scrolled to the top and waits there sees it, instead of a list that looks unfinished.
  */
 @Composable
-private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Long?, rows: ThreadRows) {
+private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Long?, rows: ThreadRows, complete: Boolean) {
     val held = remember(list, viewport, anchor) { Held() }
     // An effect without a coroutine runs before the new rows are laid out, so the list never draws them elsewhere.
     DisposableEffect(held, rows) {
@@ -206,13 +219,17 @@ private fun HoldPlace(viewport: ThreadViewport, list: LazyListState, anchor: Lon
             viewport.top = row.key as? Long
             viewport.offset = -row.offset
         }
+        val startCame = complete && !held.complete
+        held.complete = complete
         if (viewport.ready && row != null && index != null) {
             val top = before.first()
             val moved = rows.rows.indexOfFirst { it.message.id == top.key }.let { it < 0 || index - it != row.index - top.index }
             // A list shorter than the screen stands at its bottom, and would jump to the top.
             val short = top.offset > 0
+            // The list keeps its first row's top at the top by itself, with the new line in it.
+            val showsStart = startCame && viewport.manual && !moved && !short && !list.canScrollBackward
             // The request ends a scroll, so a moving list gets it only when it would lose its place.
-            if (moved || short || !list.isScrollInProgress) {
+            if (!showsStart && (moved || short || !list.isScrollInProgress)) {
                 list.requestScrollToItem(index, -row.offset)
                 held.row = rows.rows[index].message.id
                 held.bottom = row.offset + row.size

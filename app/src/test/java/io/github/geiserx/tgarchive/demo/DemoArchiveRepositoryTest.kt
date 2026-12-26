@@ -60,6 +60,17 @@ class DemoArchiveRepositoryTest {
         return read
     }
 
+    @Test fun noBundledPdfCarriesAnArchiveNumberInItsOwnTitle() {
+        // A reader app shows this title and not the file's name.
+        val files = File(assets, DemoArchiveRepository.DIRECTORY).listFiles { file -> file.extension == "pdf" }.orEmpty()
+        assertTrue("there is a PDF", files.isNotEmpty())
+        for (file in files) {
+            val text = file.readBytes().toString(Charsets.ISO_8859_1)
+            val title = text.substringAfter("/Title (").substringBefore(")").toByteArray(Charsets.ISO_8859_1).toString(Charsets.UTF_16)
+            assertEquals("cabin-trip-budget", title)
+        }
+    }
+
     @Test fun everyRowDecodesWithTheServerModels() = runBlocking {
         assertEquals(0, demo.droppedRows)
         val chats = allChats()

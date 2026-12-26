@@ -43,13 +43,13 @@ internal fun PasswordField(model: SignInViewModel, submit: () -> Unit, modifier:
 }
 
 @Composable
-internal fun PasswordHelp() {
+internal fun PasswordHelp(modifier: Modifier = Modifier) {
     Text(
         // The buttons' own labels, so the help always names what is on the screen.
         stringResource(
             R.string.signin_password_footer, stringResource(android.R.string.paste), stringResource(R.string.signin_password_show),
         ),
-        Modifier.testTag("signin.passwordHelp"), style = MaterialTheme.typography.bodySmall,
+        modifier.testTag("signin.passwordHelp"), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

@@ -36,6 +36,9 @@ sealed interface ApiError {
     data object NoHttps : ApiError
     data object Decoding : ApiError
     data object Storage : ApiError
+
+    /** Cached pictures of an ended session could not be deleted. */
+    data object CacheKept : ApiError
     data class Http(val status: Int) : ApiError
 }
 
@@ -43,7 +46,7 @@ sealed interface ApiError {
 val ApiError.canRetry: Boolean
     get() = when (this) {
         ApiError.Offline, ApiError.Timeout, ApiError.NoHttps, ApiError.DatabaseUnavailable,
-        ApiError.Decoding, ApiError.Storage, ApiError.LocalNetworkDenied -> true
+        ApiError.Decoding, ApiError.Storage, ApiError.CacheKept, ApiError.LocalNetworkDenied -> true
         // 408: the server gave up on a slow request.
         is ApiError.Http -> status >= 500 || status == 408
         is ApiError.TooManyRequests -> true

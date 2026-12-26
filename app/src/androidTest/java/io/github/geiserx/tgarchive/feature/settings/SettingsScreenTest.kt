@@ -1,5 +1,6 @@
 package io.github.geiserx.tgarchive.feature.settings
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -19,7 +22,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +41,7 @@ import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import io.github.geiserx.tgarchive.ui.theme.ThemeMode
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -80,6 +87,7 @@ class SettingsScreenTest {
     private class Calls {
         var refreshes = 0
         var retries = 0
+        var statsRetries = 0
         var clears = 0
         var leaves = 0
         val languages = mutableListOf<String?>()
@@ -89,7 +97,8 @@ class SettingsScreenTest {
     }
 
     private fun content(session: Session, state: SettingsState, language: String? = null, dark: Boolean = false,
-                        fontScale: Float = 1f, noBrowser: Boolean = false): Calls {
+                        fontScale: Float = 1f, noBrowser: Boolean = false,
+                        window: DpSize? = null, live: () -> SettingsState = { state }): Calls {
         val calls = Calls()
         compose.setContent {
             var chosen by remember { mutableStateOf(language) }
@@ -104,21 +113,24 @@ class SettingsScreenTest {
                     }
                 },
             ) {
-                TGArchiveTheme(darkTheme = dark, dynamicColor = false) {
+                val page = @Composable { TGArchiveTheme(darkTheme = dark, dynamicColor = false) {
                     SettingsContent(
                         session = session,
-                        state = state,
+                        state = live(),
                         language = chosen,
                         theme = theme,
                         onRefresh = { calls.refreshes++ },
                         onRetry = { calls.retries++ },
+                        onRetryStats = { calls.statsRetries++ },
                         onClearCache = { calls.clears++ },
                         onLanguage = { chosen = it; calls.languages += it },
                         onTheme = { theme = it; calls.themes += it },
                         onOpen = { calls.opened += it },
                         onLeave = { calls.leaves++ },
                     )
-                }
+                } }
+                if (window == null) page()
+                else DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(window), page)
             }
         }
         return calls
@@ -131,6 +143,7 @@ class SettingsScreenTest {
         }
         compose.onNodeWithTag(SettingsTags.SERVER).assertTextContains(text(R.string.demo_server))
         compose.onNodeWithTag(SettingsTags.SIGNED_IN_AS).assertDoesNotExist()
+        scrollTo(SettingsTags.FIGURES)
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(SettingsTags.ARCHIVE)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("16").assertExists()
         compose.onNodeWithText("402").assertExists()
@@ -170,11 +183,13 @@ class SettingsScreenTest {
 
     @Test fun loadingShowsASpinner() {
         content(session(), SettingsState(loading = true))
+        scrollTo(SettingsTags.LOADING)
         compose.onNodeWithTag(SettingsTags.LOADING).assertIsDisplayed()
     }
 
     @Test fun figuresShowWithAbsentValuesOmitted() {
         content(session(), SettingsState(stats = ArchiveStats(chats = 1234, showStats = true), loading = false))
+        scrollTo(SettingsTags.ARCHIVE)
         compose.onNodeWithTag(SettingsTags.LOADING).assertDoesNotExist()
         compose.onNodeWithTag(SettingsTags.ARCHIVE).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.settings_stats_chats)).assertIsDisplayed()
@@ -183,10 +198,94 @@ class SettingsScreenTest {
     }
 
     @Test fun anErrorShowsABannerWhoseRetryReloads() {
-        val calls = content(session(), SettingsState(loading = false, error = ApiError.Offline))
+        val calls = content(session(), SettingsState(loading = false, statsError = ApiError.Offline))
+        scrollTo(ErrorBannerTags.BANNER)
         compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextContains(text(R.string.api_error_offline))
         compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
-        compose.runOnIdle { assertEquals(1, calls.retries) }
+        compose.runOnIdle {
+            assertEquals(1, calls.statsRetries)
+            assertEquals(0, calls.retries)
+        }
+    }
+
+    @Test fun aFailedClearSaysSoOverThePageWithARetryOfItsOwn() {
+        val calls = content(session(), SettingsState(loading = false, error = ApiError.Storage, clearFailed = true))
+        compose.onNodeWithTag(ErrorBannerTags.MESSAGE).assertTextContains(text(R.string.api_error_storage))
+        compose.onNodeWithTag(ErrorBannerTags.RETRY).performClick()
+        compose.runOnIdle {
+            assertEquals(1, calls.retries)
+            assertEquals(0, calls.statsRetries)
+        }
+    }
+
+    @Test fun aServerThatHidesItsFiguresSaysSo() {
+        content(session(), SettingsState(stats = ArchiveStats(chats = 1234, showStats = false), loading = false))
+        scrollTo(SettingsTags.HIDDEN)
+        compose.onNodeWithTag(SettingsTags.HIDDEN).assertIsDisplayed()
+        compose.onNodeWithTag(SettingsTags.ARCHIVE).assertDoesNotExist()
+    }
+
+    private val controls = listOf("system", "light", "dark").map { SettingsTags.THEME + it } +
+        listOf("system", "en", "es").map { SettingsTags.LANGUAGE + it } +
+        listOf(SettingsTags.CLEAR_CACHE, SettingsTags.DOCS, SettingsTags.IOS, SettingsTags.PRIVACY,
+            SettingsTags.SOURCE, SettingsTags.ABOUT, SettingsTags.EXIT)
+
+    /** Every way the first load can end, each after the page showed without it. */
+    private val arrivals = listOf(
+        SettingsState(stats = ArchiveStats(1234, 56789, 321, Instant.EPOCH, showStats = true), loading = false, cacheBytes = 1_000_000),
+        SettingsState(stats = ArchiveStats(chats = 1, showStats = true), loading = false, cacheBytes = 1_000_000),
+        SettingsState(stats = ArchiveStats(showStats = false), loading = false, cacheBytes = 1_000_000),
+        SettingsState(loading = false, statsError = ApiError.Offline, cacheBytes = 1_000_000),
+    )
+
+    private fun top(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+
+    @Test fun theControlsStayWhereTheFirstFramePutThem() {
+        var state by mutableStateOf(SettingsState())
+        // Tall enough for the whole page, so that every control is there to measure.
+        content(session(), state, window = DpSize(411.dp, 3000.dp), live = { state })
+        val first = controls.associateWith(::top)
+        for (arrival in arrivals) {
+            compose.runOnIdle { state = arrival }
+            assertEquals("$arrival", first, controls.associateWith(::top))
+            compose.runOnIdle { state = SettingsState() }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun onATabletTheTitleStandsInLineWithTheCards() {
+        content(session(), SettingsState(loading = false), window = DpSize(1000.dp, 800.dp))
+        val list = compose.onNodeWithTag(SettingsTags.LIST).fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText(text(R.string.settings_title)).fetchSemanticsNode().boundsInRoot
+        // The list is 640 dp wide, and its cards start 16 dp in.
+        assertEquals(list.width * 16 / 640, title.left - list.left, 3f)
+    }
+
+    @Test fun aFailedPullSaysSoOverThePageAndMovesNothing() {
+        val loaded = SettingsState(stats = ArchiveStats(chats = 1, showStats = true), loading = false, cacheBytes = 1_000_000)
+        var state by mutableStateOf(loaded)
+        content(session(), state, window = DpSize(411.dp, 800.dp), live = { state })
+        val place = top(SettingsTags.THEME + "system")
+        // The first load fails quietly: only the last section says it, and that is off the screen.
+        compose.runOnIdle { state = SettingsState(loading = false, statsError = ApiError.Offline) }
+        compose.onNodeWithText(text(R.string.api_error_offline)).assertDoesNotExist()
+        compose.runOnIdle { state = loaded.copy(statsError = ApiError.Offline, pullFailure = ApiError.Offline) }
+        compose.onNodeWithText(text(R.string.api_error_offline)).assertIsDisplayed()
+        assertEquals(place, top(SettingsTags.THEME + "system"))
+    }
+
+    @Test fun thePageDoesNotSlideUnderAReaderAtItsEnd() {
+        var state by mutableStateOf(SettingsState())
+        content(session(), state, window = DpSize(411.dp, 800.dp), live = { state })
+        for (arrival in arrivals) {
+            repeat(6) { compose.onNodeWithTag(SettingsTags.LIST).performTouchInput { swipeUp(durationMillis = 100) } }
+            compose.waitForIdle()
+            val before = top(SettingsTags.EXIT)
+            compose.runOnIdle { state = arrival }
+            assertEquals("$arrival", before, top(SettingsTags.EXIT))
+            compose.runOnIdle { state = SettingsState() }
+            compose.waitForIdle()
+        }
     }
 
     @Test fun signOutAsksFirstAndCancelKeepsTheSession() {

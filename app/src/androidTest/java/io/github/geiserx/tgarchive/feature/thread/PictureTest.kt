@@ -18,6 +18,7 @@ import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
 import coil3.network.HttpException
+import coil3.network.NetworkHeaders
 import coil3.network.NetworkResponse
 import coil3.request.CachePolicy
 import coil3.request.ErrorResult
@@ -33,11 +34,13 @@ import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.api.model.RawData
 import io.github.geiserx.tgarchive.feature.thread.cells.CellContext
+import io.github.geiserx.tgarchive.feature.thread.cells.PICTURE_LOADING_TAG
 import io.github.geiserx.tgarchive.ui.navigation.ProvideSessionImageLoader
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +52,14 @@ class PictureTest {
     private val loads = CopyOnWriteArrayList<Pair<String, Size>>()
     private val limits = CopyOnWriteArrayList<Size>()
     private var color = 0
+
+    /** Holds every load while it is set. */
+    private var gate: CompletableDeferred<Unit>? = null
+
+    /** Holds the originals only. */
+    private var originals: CompletableDeferred<Unit>? = null
     private var shown by mutableStateOf(emptyList<Message>())
+    private var closed by mutableStateOf(0)
     private val photo = MessageMedia(id = "a", type = "photo", downloaded = true, width = 1280, height = 853)
 
     private fun loader(thumbWidth: Int, thumbHeight: Int, thumbError: Throwable?, originalError: Throwable?) = ImageLoader.Builder(context)
@@ -58,6 +68,8 @@ class PictureTest {
             add(object : Interceptor {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
+                    gate?.await()
+                    if (name.startsWith("original")) originals?.await()
                     limits += chain.request.maxBitmapSize
                     loads += name to chain.size
                     if (name.startsWith("thumb") && thumbError != null) return ErrorResult(null, chain.request, thumbError)
@@ -71,7 +83,7 @@ class PictureTest {
     private fun show(
         messages: List<Message>, noDownload: Boolean = false, thumbWidth: Int = 100, thumbHeight: Int = thumbWidth * 2 / 3,
         thumbError: Throwable? = null, originalError: Throwable? = null, color: Int = 0xff00ff00.toInt(),
-        width: Dp = 360.dp, senders: Boolean = false,
+        width: Dp = 360.dp, senders: Boolean = false, fontScale: Float = 1f,
     ) {
         this.color = color
         val cells = CellContext("ref", noDownload, { request ->
@@ -80,14 +92,16 @@ class PictureTest {
                 is MediaRequest.Original -> MediaSource.Asset("original-${request.key}")
                 else -> MediaSource.Missing
             }
-        }, FakePlayback(), {})
+        }, FakePlayback(), {}, viewerClosed = { closed })
         shown = messages
         val images = loader(thumbWidth, thumbHeight, thumbError, originalError)
         compose.setContent {
             val row = shown.threadRows(ZoneOffset.UTC, noDownload).rows.last()
             TGArchiveTheme(darkTheme = true, dynamicColor = false) {
                 ProvideSessionImageLoader(images) {
-                    Box(Modifier.size(width, 600.dp).testTag("root")) { MessageRow(row, cells, null, senders, null) {} }
+                    DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {
+                        Box(Modifier.size(width, 600.dp).testTag("root")) { MessageRow(row, cells, null, senders, null) {} }
+                    }
                 }
             }
         }
@@ -112,6 +126,36 @@ class PictureTest {
         assertEquals(Size(step(cell.width).px * 2, step(cell.height).px * 2), limits.last())
     }
 
+    private fun signs() = compose.onAllNodesWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test fun aPictureOnItsWaySaysThatItLoads() {
+        val held = CompletableDeferred<Unit>()
+        gate = held
+        show(listOf(message()))
+        compose.waitUntil(5_000) { signs() == 1 }
+        compose.onNodeWithTag(PICTURE_LOADING_TAG, useUnmergedTree = true).assertIsDisplayed()
+        held.complete(Unit)
+        compose.waitUntil(5_000) { signs() == 0 }
+    }
+
+    @Test fun withoutAThumbnailTheOriginalOnItsWaySaysThatItLoads() {
+        val held = CompletableDeferred<Unit>()
+        originals = held
+        show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 404)))
+        compose.waitUntil(5_000) { signs() == 1 }
+        held.complete(Unit)
+        compose.waitUntil(5_000) { signs() == 0 }
+        compose.onNodeWithText(context.getString(R.string.media_missing), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun aThumbnailWithoutItsOriginalYetIsNoWait() {
+        originals = CompletableDeferred()
+        show(listOf(message()))
+        compose.waitUntil(5_000) { names() == listOf("thumb-a") }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(0, signs())
+    }
+
     @Test fun aThumbnailThatIsSharpEnoughIsTheOnlyRequest() {
         show(listOf(message()), thumbWidth = 4_000)
         assertEquals(listOf("thumb-a"), names())
@@ -134,6 +178,95 @@ class PictureTest {
         show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 403)))
         compose.onNodeWithText(context.getString(R.string.media_downloads_off), useUnmergedTree = true).assertIsDisplayed()
         assertEquals(listOf("thumb-a"), names())
+    }
+
+    /** Time for a load to arrive and to answer: Compose is idle while Coil still works. */
+    private fun settle() = repeat(10) {
+        compose.waitForIdle()
+        Thread.sleep(100)
+    }
+
+    @Test fun aRefusedPictureIsNotAskedForAgainAfterTheViewer() {
+        show(listOf(message()), thumbError = HttpException(NetworkResponse(code = 403)))
+        settle()
+        closed++
+        settle()
+        assertEquals("a refusal is final", listOf("thumb-a"), names())
+    }
+
+    @Test fun aPictureThatShowsIsNotAskedForAgainAfterTheViewer() {
+        show(listOf(message()))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        closed++
+        settle()
+        assertEquals(listOf("thumb-a", "original-a"), names())
+    }
+
+    @Test fun aMissingPictureIsNotAskedForAgainAfterTheViewer() {
+        val missing = HttpException(NetworkResponse(code = 404))
+        show(listOf(message()), thumbError = missing, originalError = missing)
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        closed++
+        settle()
+        assertEquals(listOf("thumb-a", "original-a"), names())
+    }
+
+    @Test fun anOriginalThatShowsWithoutItsThumbnailStaysAfterTheViewer() {
+        show(listOf(message()), thumbError = IllegalStateException())
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        closed++
+        settle()
+        assertEquals(listOf("thumb-a", "original-a"), names())
+    }
+
+    private fun busy(seconds: Int) =
+        HttpException(NetworkResponse(code = 429, headers = NetworkHeaders.Builder().set("Retry-After", "$seconds").build()))
+
+    @Test fun aPauseOfTheServerHoldsAfterTheViewer() {
+        show(listOf(message()), thumbError = busy(3_600), originalError = busy(3_600))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        closed++
+        settle()
+        assertEquals("the pause goes on", listOf("thumb-a", "original-a"), names())
+    }
+
+    @Test fun afterThePauseOfTheServerAPictureIsAskedForAgain() {
+        show(listOf(message()), thumbError = busy(1), originalError = busy(1))
+        compose.waitUntil(5_000) { loads.size == 2 }
+        settle()
+        Thread.sleep(1_100)
+        closed++
+        compose.waitUntil(5_000) { loads.size == 4 }
+    }
+
+    private val sticker = MessageMedia("s", type = "sticker", downloaded = true, fileName = "a.webp", width = 512, height = 512)
+
+    /** At a large font the emoji of a failed sticker has another place than the sticker. */
+    private fun closeTheViewerOnASticker(error: Throwable) {
+        show(listOf(message(media = sticker)), originalError = error, fontScale = 2f)
+        compose.waitUntil(5_000) { loads.size == 1 }
+        settle()
+        closed++
+    }
+
+    private fun aStickerIsNotAskedForAgain(code: Int) {
+        closeTheViewerOnASticker(HttpException(NetworkResponse(code = code)))
+        settle()
+        assertEquals(listOf("original-s"), names())
+    }
+
+    @Test fun aRefusedStickerIsNotAskedForAgainAfterTheViewer() = aStickerIsNotAskedForAgain(403)
+
+    @Test fun aMissingStickerIsNotAskedForAgainAfterTheViewer() = aStickerIsNotAskedForAgain(404)
+
+    @Test fun aStickerThatDidNotLoadIsAskedForAgainAfterTheViewer() {
+        closeTheViewerOnASticker(IllegalStateException())
+        compose.waitUntil(5_000) { loads.size == 2 }
+        assertEquals(listOf("original-s", "original-s"), names())
     }
 
     @Test fun aRefusedOriginalWinsOverAMissingThumbnail() {

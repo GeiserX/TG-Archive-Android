@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.ui.navigation
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -116,7 +117,8 @@ internal fun EmptyDetailPrompt(kind: EmptyDetail, modifier: Modifier = Modifier)
             icon = R.drawable.ic_tab_chats,
             title = title,
             hint = message,
-            modifier = Modifier.testTag(kind.tag)
+            // Centred over the keyboard, which the list's search field opens.
+            modifier = Modifier.imePadding().testTag(kind.tag)
                 .semantics(mergeDescendants = true) { contentDescription = "$title. $message" },
         )
     }

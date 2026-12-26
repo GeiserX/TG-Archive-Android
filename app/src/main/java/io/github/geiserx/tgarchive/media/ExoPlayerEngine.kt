@@ -2,6 +2,7 @@ package io.github.geiserx.tgarchive.media
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
@@ -28,7 +29,6 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
 
 /**
@@ -145,10 +145,23 @@ object MediaDataSources {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val usual = super.getRetryDelayMsFor(loadErrorInfo)
             val refusal = loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException ?: return usual
-            val header = refusal.headerFields.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
-            val pause = header?.value?.firstOrNull()?.let { retryAfter(headersOf("Retry-After", it)) } ?: return usual
+            val pause = asked(refusal) ?: return usual
             return if (usual == C.TIME_UNSET || pause > LONGEST_MS) C.TIME_UNSET else maxOf(usual, pause)
         }
+
+        /** How many milliseconds the server asked to wait. */
+        fun asked(refusal: HttpDataSource.InvalidResponseCodeException): Long? =
+            retryAfter(refusal.headerFields.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }?.value?.firstOrNull())
+    }
+
+    /** Why a player of these [sources] stopped. */
+    fun failure(error: PlaybackException): PlaybackFailure {
+        val refusal = generateSequence<Throwable>(error) { it.cause }.take(8)
+            .firstNotNullOfOrNull { it as? HttpDataSource.InvalidResponseCodeException }
+        return PlaybackFailure(
+            PlaybackErrors.status(error.errorCode), refusal?.responseCode,
+            SystemClock.elapsedRealtime() + (refusal?.let(ServerPause::asked) ?: 0),
+        )
     }
 
     fun uri(source: MediaSource): Uri? = when (source) {
@@ -169,6 +182,15 @@ object MediaDataSources {
             override fun createDataSource(): DataSource = OfflineDataSource()
         }
     }
+}
+
+/**
+ * A video that stopped: the HTTP [code] when the server refused it, and [nextTry], when the server takes
+ * another try, on `SystemClock.elapsedRealtime()`.
+ */
+data class PlaybackFailure(val status: PlaybackStatus, val code: Int?, val nextTry: Long) {
+    /** The same file can still play later: not when this device cannot, the server refuses it (403) or has none (404). */
+    val canRetry: Boolean get() = status == PlaybackStatus.FAILED && code != 403 && code != 404
 }
 
 /** How a Media3 failure reads to the user, like iOS `PlayerFactory.readiness(for:)`. */

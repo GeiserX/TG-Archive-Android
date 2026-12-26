@@ -93,6 +93,8 @@ internal fun SignInForm(
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
+    val account = remember { BringIntoViewRequester() }
+    val help = remember { BringIntoViewRequester() }
     val submit: () -> Unit = {
         if (model.canSubmit(limited)) {
             keyboard?.hide()
@@ -142,43 +144,50 @@ internal fun SignInForm(
                         Tab(model.share, { model.choose(link = true) }, Modifier.testTag("signin.linkTab"),
                             enabled = !model.busy, text = { Text(stringResource(R.string.signin_method_link)) })
                     }
+                    // Right under what the reader typed, so the answer is where the eyes are.
+                    val error = if (limited) ApiError.RateLimited else model.error
+                    val answer: @Composable () -> Unit = {
+                        if (error != null) {
+                            val banner = remember { BringIntoViewRequester() }
+                            Box(Modifier.bringIntoViewRequester(banner)) {
+                                ErrorBanner(error, onRetry = submit.takeIf { model.canSubmit(limited) })
+                            }
+                            LaunchedEffect(error) { banner.bringIntoView() }
+                        }
+                    }
                     if (model.share) {
                         val available = with(density) { viewport.height.toDp() }.coerceAtLeast(48.dp)
                         VisibleField(viewport, tokenFocus, { focusedField = "link" }, model.lastPaste) {
                             ShareLinkField(model, available, submit, it)
                         }
+                        answer()
                         ShareLinkHelp()
                     } else {
-                        VisibleField(viewport, usernameFocus, { focusedField = "username" }) { field ->
-                            OutlinedTextField(
-                                model.username, { model.username = it },
-                                modifier = field.testTag("signin.username"),
-                                enabled = !model.busy, singleLine = true,
-                                label = { Text(stringResource(R.string.signin_username)) },
-                                shape = MaterialTheme.shapes.medium,
-                                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
-                                    capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
-                                keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
-                            )
+                        Column(Modifier.bringIntoViewRequester(account), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            VisibleField(viewport, usernameFocus, { focusedField = "username" }, around = account) { field ->
+                                OutlinedTextField(
+                                    model.username, { model.username = it },
+                                    modifier = field.testTag("signin.username"),
+                                    enabled = !model.busy, singleLine = true,
+                                    label = { Text(stringResource(R.string.signin_username)) },
+                                    shape = MaterialTheme.shapes.medium,
+                                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false,
+                                        capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
+                                    keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
+                                )
+                            }
+                            VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste, around = help) {
+                                PasswordField(model, submit, it)
+                            }
                         }
-                        VisibleField(viewport, passwordFocus, { focusedField = "password" }, model.lastPaste) {
-                            PasswordField(model, submit, it)
-                        }
-                        PasswordHelp()
+                        answer()
+                        PasswordHelp(Modifier.bringIntoViewRequester(help))
                     }
                 }
                 Text(
                     stringResource(R.string.signin_footer_one_session), Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = muted,
                 )
-                val error = if (limited) ApiError.RateLimited else model.error
-                if (error != null) {
-                    val banner = remember { BringIntoViewRequester() }
-                    Box(Modifier.bringIntoViewRequester(banner)) {
-                        ErrorBanner(error, onRetry = submit.takeIf { model.canSubmit(limited) })
-                    }
-                    LaunchedEffect(error) { banner.bringIntoView() }
-                }
             }
             Button(submit, Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp).testTag("signin.submit"),
                 enabled = model.canSubmit(limited)) {
@@ -190,13 +199,18 @@ internal fun SignInForm(
 }
 
 // Shows the focused field with the buttons under it, and the field alone where both do not fit.
-// Scroll only on focus, paste or geometry changes. A manual drag never triggers another request.
+// With room for it, all of [around] shows too.
+// Scroll only on focus, paste, geometry changes or a new [error]. A manual drag never triggers another request.
+// An [error] that stands inside [content], at [answer], comes last until the reader opens the keyboard again.
 @Composable
-private fun VisibleField(
+internal fun VisibleField(
     viewport: IntSize,
     focus: FocusRequester,
     onFocused: () -> Unit,
     lastPaste: Int = 0,
+    around: BringIntoViewRequester? = null,
+    error: ApiError? = null,
+    answer: BringIntoViewRequester? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
@@ -204,11 +218,16 @@ private fun VisibleField(
     var focused by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bottom = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(focused, viewport, size, bottom, lastPaste) {
+    LaunchedEffect(focused, viewport, size, bottom, lastPaste, error) {
         if (focused && size.height > 0) {
             withFrameNanos { }
+            around?.bringIntoView()
             block.bringIntoView()
             requester.bringIntoView()
+        }
+        if (error != null && bottom == 0) {
+            withFrameNanos { }
+            answer?.bringIntoView()
         }
     }
     val field = Modifier.fillMaxWidth().bringIntoViewRequester(requester).focusRequester(focus)

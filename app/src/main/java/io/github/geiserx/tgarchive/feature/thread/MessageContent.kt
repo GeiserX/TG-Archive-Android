@@ -5,6 +5,7 @@ import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.api.model.Poll
 import io.github.geiserx.tgarchive.api.model.RawData
+import java.time.Instant
 
 /** The attachment only. Text, including a caption, stays on the original message. */
 sealed interface MessageContent {
@@ -17,7 +18,10 @@ sealed interface MessageContent {
     data class Audio(val media: MessageMedia) : MessageContent
     data class Document(val media: MessageMedia) : MessageContent
     data class Sticker(val media: MessageMedia, val emoji: String?) : MessageContent
-    data class Location(val kind: String, val raw: RawData?, val media: MessageMedia?) : MessageContent
+    /** For a live location, [at] is when it was there, if the archive knows, and [sent] when its message was sent. */
+    data class Location(
+        val kind: String, val raw: RawData?, val media: MessageMedia?, val at: Instant? = null, val sent: Instant? = null,
+    ) : MessageContent
     data class ContactCard(val contact: Contact?) : MessageContent
     data class PollCard(val poll: Poll?) : MessageContent
     data class Unsupported(val kind: String) : MessageContent
@@ -32,7 +36,7 @@ fun Message.content(): MessageContent {
     if (file == null) return when {
         update != null || raw?.poll != null -> MessageContent.PollCard(newestPoll(raw?.poll, update))
         raw?.venue != null -> MessageContent.Location("venue", raw, null)
-        raw?.geoLive != null -> MessageContent.Location("geo_live", raw, null)
+        raw?.geoLive != null -> MessageContent.Location("geo_live", raw, null, raw.geoLive.at, date)
         raw?.geo != null -> MessageContent.Location("geo", raw, null)
         raw?.contact != null -> MessageContent.ContactCard(raw.contact)
         else -> MessageContent.None
@@ -46,7 +50,8 @@ fun Message.content(): MessageContent {
         "audio" -> MessageContent.Audio(file)
         "document" -> MessageContent.Document(file)
         "sticker" -> MessageContent.Sticker(file, raw?.sticker?.emoji.nonBlank())
-        "geo", "geo_live", "venue" -> MessageContent.Location(kind, raw, file)
+        "geo_live" -> MessageContent.Location(kind, raw, file, raw?.geoLive?.at, date)
+        "geo", "venue" -> MessageContent.Location(kind, raw, file)
         "contact" -> MessageContent.ContactCard(raw?.contact)
         "poll" -> MessageContent.PollCard(newestPoll(raw?.poll, update))
         "webpage" -> MessageContent.None

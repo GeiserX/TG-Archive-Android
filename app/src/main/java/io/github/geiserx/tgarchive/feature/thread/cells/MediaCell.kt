@@ -42,6 +42,10 @@ internal class CellContext(
     val videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
     /** Save As for a document, or null where the screen offers none. */
     val onSaveAs: ((MediaTarget) -> Unit)? = null,
+    /** The ordinary emoji that a custom one stands for, by its id, once the server told. */
+    val emoji: (String) -> String? = { null },
+    /** Grows each time the reader comes back from the viewer. */
+    val viewerClosed: () -> Int = { 0 },
 )
 
 /**

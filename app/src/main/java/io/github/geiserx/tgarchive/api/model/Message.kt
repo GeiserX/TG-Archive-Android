@@ -122,6 +122,15 @@ data class Reaction(
     @SerialName("count") val count: Long,
     @Serializable(with = IdList::class)
     @SerialName("user_ids") val userIds: List<Long>? = null,
+) {
+    /** The document id of a custom emoji (`custom_<id>`), or null for an ordinary one. */
+    val customId: String? get() = emoji.substringAfter("custom_", "").takeIf { it.length in 1..19 && it.all { c -> c in '0'..'9' } }
+}
+
+@Serializable
+data class CustomEmoji(
+    /** The ordinary emoji it stands for. */
+    @SerialName("alt") val alt: String? = null,
 )
 
 @Serializable

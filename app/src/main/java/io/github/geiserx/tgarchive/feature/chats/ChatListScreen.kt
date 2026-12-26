@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +62,7 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.SearchField
 import io.github.geiserx.tgarchive.ui.shared.avatarSide
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
+import io.github.geiserx.tgarchive.ui.shared.exceptBottom
 import io.github.geiserx.tgarchive.ui.shared.text
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -92,7 +94,8 @@ object ChatListTags {
  *
  * A new [refreshKey] loads the list again, for a chat another screen found
  * gone. The value seen last is saved, so a rotation does not reload. [onChat]
- * gets the row that opens, so its screen has a name at once.
+ * gets the row that opens, so its screen has a name at once. [left] is how often
+ * the reader has left the Chats tab, which clears the search.
  */
 @Composable
 fun ChatList(
@@ -104,6 +107,7 @@ fun ChatList(
     modifier: Modifier = Modifier,
     refreshKey: Long = 0L,
     onChat: (Chat) -> Unit = {},
+    left: Int = 0,
 ) {
     val viewModel = viewModel(key = "chats-${session.generation}-$archived") {
         ChatListViewModel(session.repository, archived)
@@ -115,6 +119,8 @@ fun ChatList(
             viewModel.model.refresh()
         }
     }
+    // Before the first frame, so the old search never shows.
+    viewModel.model.shown(left)
     ChatListContent(viewModel.model, selected, onOpen, onBack, modifier, onChat)
 }
 
@@ -174,7 +180,8 @@ internal fun ChatListContent(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        val bottom = padding.calculateBottomPadding()
+        Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
             SearchField(
                 value = search,
                 onChange = { model.searchText = it },
@@ -196,16 +203,18 @@ internal fun ChatListContent(
                 // The archived count can answer after the chats. The list keeps its place by key, so at the
                 // top a row that comes above the first one would stay hidden: keep the top instead. This
                 // runs before the list measures the new rows, so it still sees where the reader was. A list that was
-                // just restored knows its position already, but not yet whether it can scroll.
-                DisposableEffect(showsArchivedRow, state.chats) {
-                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-                        listState.requestScrollToItem(0)
-                    }
+                // just restored knows its position already, but not yet whether it can scroll. The rows of another
+                // search or folder start at the top too, also when they are the same chats.
+                DisposableEffect(showsArchivedRow, state.chats, state.appliedQuery) {
+                    val top = model.takeStartOver() ||
+                        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    if (top) listState.requestScrollToItem(0)
                     onDispose {}
                 }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(ChatListTags.LIST),
+                    contentPadding = PaddingValues(bottom = bottom),
                 ) {
                     if (showsArchivedRow) {
                         item(key = "archived") {
@@ -233,7 +242,7 @@ internal fun ChatListContent(
                     }
                 }
                 LoadMoreWhenAtEnd(listState, state, model)
-                Placeholder(state, model.archived, showsArchivedRow)
+                Box(Modifier.fillMaxSize().padding(bottom = bottom)) { Placeholder(state, model.archived, showsArchivedRow) }
             }
         }
     }

@@ -18,15 +18,16 @@
     <string name="api_error_not_an_archive_server">This does not look like an Archive-TG server.</string>
     <string name="api_error_https_required">Remote servers need https. Put your server behind a reverse proxy with a certificate.</string>
     <string name="api_error_timed_out">Your server took too long to answer.</string>
-    <string name="api_error_certificate">This device doesn\'t trust your server\'s certificate. Your server needs a certificate from a public authority, such as Let\'s Encrypt.</string>
+    <string name="api_error_certificate">This device doesn\'t trust your server\'s certificate. Your server needs a certificate from a public authority, such as Let\'s Encrypt. A home address, such as 192.168.1.20, can\'t get one, so your server needs a domain name too.</string>
     <string name="api_error_offline">Can\'t reach your server. Check your connection, and that your server is on.</string>
     <string name="api_error_decoding">Your server sent an answer this version can\'t read.</string>
     <string name="api_error_storage">Archive TG couldn\'t read or save its data on this device. Check the free space and try again, or close the app and open it again.</string>
+    <string name="api_error_cache_kept">Archive TG couldn\'t delete the pictures kept on this device. It won\'t use them again, and it tries to delete them the next time it starts.</string>
     <!-- Connecting and signing in (SessionError.message). -->
     <string name="session_error_invalid_address">Enter your server\'s address, like archive.example.com, or paste a share link.</string>
     <string name="session_error_proxy_auth_unsupported">Proxy sign-in isn\'t supported in this version.</string>
     <string name="session_error_wrong_credentials">Wrong username or password.</string>
-    <string name="session_error_invalid_link">This link is invalid, revoked or expired.</string>
+    <string name="session_error_invalid_link">This link is invalid, revoked or expired. Paste the whole link, or ask for a new one.</string>
     <string name="session_error_other_server">This link is for another server. Tap Other Server and paste the link there.</string>
     <!-- The error banner (ErrorBanner). -->
     <string name="root_clear_failed_title">Your saved login is still on this device</string>
@@ -108,6 +109,7 @@
     <string name="settings_stats_messages">Messages</string>
     <string name="settings_stats_media">Media files</string>
     <string name="settings_stats_last_backup">Last backup</string>
+    <string name="settings_stats_hidden">Your server does not show the archive\'s figures.</string>
     <string name="settings_clear_cache">Clear Cache</string>
     <string name="settings_clear_cache_done">Cache cleared</string>
     <string name="settings_clear_cache_footer">Removes the photos and files kept on this device. They download again when you open them.</string>
@@ -240,7 +242,7 @@
     <string name="chat_reply_to">Reply to %1$s: %2$s</string>
     <string name="chat_service">Chat event</string>
     <string name="chat_reaction_custom">Custom emoji</string>
-    <string name="chat_reactions_taken_back">Taken back: %1$d</string>
+    <string name="chat_reactions_taken_back">Reactions removed: %1$d</string>
     <string name="chat_jump_to_latest">Jump to latest</string>
     <string name="chat_unavailable">This chat is no longer available to this login</string>
     <string name="chat_unavailable_ok">OK</string>
@@ -261,6 +263,10 @@
     <string name="chat_media_not_downloaded">Not downloaded yet</string>
     <string name="chat_media_details_not_archived">Details not archived</string>
     <string name="chat_location_unavailable">Location unavailable</string>
+    <string name="chat_location_no_app">No map app on this device</string>
+    <string name="chat_location_map">Map</string>
+    <string name="chat_live_location_last">Last position: %1$s</string>
+    <string name="chat_live_location_sent">Sent: %1$s</string>
     <string name="chat_location_open_in_maps">Open in Maps</string>
     <!-- The media viewer and in-place playback. -->
     <string name="media_viewer_done">Done</string>
@@ -275,7 +281,7 @@
     <string name="media_save_as">Save As…</string>
     <string name="media_saved">Saved: %1$s</string>
     <string name="media_saved_unnamed">Saved</string>
-    <string name="media_saved_copy_note">A copy you save stays where you saved it after you sign out.</string>
+    <string name="media_saved_copy_note">A copy you save stays where you saved it. Archive TG never deletes it.</string>
     <!-- iPad: the detail column before a chat is open -->
     <string name="split_chats_empty_title">Choose a Chat</string>
     <string name="split_chats_empty_message">Pick a chat from the list to read it here.</string>

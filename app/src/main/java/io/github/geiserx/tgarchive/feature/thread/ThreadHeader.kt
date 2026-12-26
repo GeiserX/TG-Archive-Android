@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,21 +85,20 @@ internal fun ThreadHeader(chat: Chat?, topic: String?, onBack: (() -> Unit)?) {
         if (onBack != null) IconButton(onClick = onBack) {
             Icon(painterResource(R.drawable.ic_chats_back), stringResource(R.string.common_back))
         }
-        if (chat != null) {
-            Spacer(Modifier.width(4.dp))
-            Avatar(
-                ref = chat.ref, title = name.orEmpty(), messageId = null, enabled = chat.avatarUrl != null,
-                modifier = Modifier.size(40.dp),
-            )
-        }
+        Spacer(Modifier.width(4.dp))
+        if (chat != null) Avatar(
+            ref = chat.ref, title = name.orEmpty(), messageId = null, enabled = chat.avatarUrl != null,
+            modifier = Modifier.size(40.dp),
+        ) else Spacer(Modifier.size(40.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp).semantics(mergeDescendants = true) { heading() }) {
             (topic ?: name)?.let {
                 Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             }
             val subtitle = chat?.subtitle ?: ChatSubtitle.DeletedAccount.takeIf { chat != null && name == null }
             val under = if (topic != null) name else subtitle?.text()
-            if (under != null) Text(
-                under, Modifier.testTag(ThreadHeaderTags.SUBTITLE), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // Without words the line still takes its room: they can come after the name, which must not move for them.
+            Text(
+                under.orEmpty(), if (under != null) Modifier.testTag(ThreadHeaderTags.SUBTITLE) else Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

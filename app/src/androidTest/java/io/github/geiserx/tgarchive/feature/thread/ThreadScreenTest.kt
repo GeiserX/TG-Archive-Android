@@ -2,11 +2,16 @@ package io.github.geiserx.tgarchive.feature.thread
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -80,6 +85,18 @@ class ThreadScreenTest {
         assertVisible(200)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Routes").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(ThreadHeaderTags.SUBTITLE, useUnmergedTree = true).assertTextEquals("Group")
+    }
+
+    @Test fun theNameStaysInItsPlaceWhileTheHeaderFills() {
+        val chat = mutableStateOf<Chat?>(null)
+        compose.setContent { TGArchiveTheme { ThreadHeader(chat.value, "Routes", {}) } }
+        fun place() = compose.onNodeWithText("Routes", useUnmergedTree = true).fetchSemanticsNode().positionInRoot
+        val first = place()
+        // A search hit has no member count, so the second line can come last.
+        for (step in listOf(Chat("chat", "supergroup"), Chat("chat", "supergroup", title = "Group", participantsCount = 3))) {
+            compose.runOnIdle { chat.value = step }
+            assertEquals("$step", first, place())
+        }
     }
 
     @Test fun theNameFromTheListShowsWhileTheThreadLoadsAndWhenItFails() {
@@ -193,6 +210,56 @@ class ThreadScreenTest {
         assertTrue(start.getBoundsInRoot().bottom <= compose.onNodeWithTag("message.1").getBoundsInRoot().top)
     }
 
+    private fun swipeToTheTop() {
+        val list = compose.onNodeWithTag("thread.list")
+        compose.waitUntil(30_000) {
+            list.performTouchInput { swipeDown() }
+            repo.requests.any { it is Cursor.Before && it.id == 1L }
+        }
+        repeat(3) { list.performTouchInput { swipeDown() } }
+        compose.waitForIdle()
+        assertVisible(1)
+        compose.onNodeWithText(label(R.string.chat_topic_start)).assertDoesNotExist()
+    }
+
+    @Test fun theStartShowsToAReaderWhoAlreadyWaitsAtTheTop() {
+        // The last page with rows was full, and the empty one after it is slow.
+        val gate = CompletableDeferred<Unit>()
+        repo.pastTheStart = gate
+        render()
+        assertVisible(200)
+        swipeToTheTop()
+        gate.complete(Unit)
+        val start = compose.onNodeWithText(label(R.string.chat_topic_start))
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(label(R.string.chat_topic_start)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        // No scroll here: the line comes to the reader.
+        start.assertIsDisplayed()
+        assertVisible(1)
+    }
+
+    @Test fun theStartDoesNotMoveAReaderWhoLeftTheTop() {
+        val gate = CompletableDeferred<Unit>()
+        repo.pastTheStart = gate
+        render()
+        assertVisible(200)
+        swipeToTheTop()
+        // Slow and without a fling, so that the list rests.
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, -12.dp.toPx())) }
+            repeat(3) { advanceEventTime(100); move() }
+            up()
+        }
+        compose.waitForIdle()
+        fun top() = compose.onNodeWithTag("message.5").getUnclippedBoundsInRoot().top.value
+        val before = top()
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(label(R.string.chat_topic_start)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertEquals(before, top(), 2f)
+    }
+
     @Test fun theStartNamesAChatOrATopic() {
         val topic = mutableStateOf<Long?>(null)
         val row = listOf(Message(1, Instant.EPOCH, text = "hello")).threadRows(ZoneOffset.UTC, false).rows.single()
@@ -216,6 +283,159 @@ class ThreadScreenTest {
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
     }
 
+    @Test fun theCentredLinesLeaveTheArrowItsRoomAtLargeText() {
+        val date = Instant.parse("2019-09-25T12:00:00Z")
+        val row = listOf(Message(1, date, text = "hello")).threadRows(ZoneOffset.UTC, false).rows.single()
+        val cells = CellContext("chat", false, { MediaSource.Missing }, playback, {})
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                TGArchiveTheme {
+                    // The rows of a phone 320 dp wide.
+                    Box(Modifier.width(304.dp).testTag("rows")) { MessageRow(row, cells, null, false, null, first = true) {} }
+                }
+            }
+        }
+        val rows = compose.onNodeWithTag("rows").getUnclippedBoundsInRoot()
+        val lines = mapOf(
+            "day" to compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)),
+            "start" to compose.onNodeWithText(label(R.string.chat_start)),
+        )
+        for ((name, line) in lines) {
+            line.assertIsDisplayed()
+            val bounds = line.getUnclippedBoundsInRoot()
+            val before = (bounds.left - rows.left).value
+            val after = (rows.right - bounds.right).value
+            assertTrue("$name leaves $before and $after", minOf(before, after) >= RowMargin.value - 0.5f)
+            assertEquals("$name stands in the middle", before, after, 1.5f)
+        }
+        // On more lines, with nothing cut.
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("2019", substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
+        assertTrue(layouts.single().lineCount > 1)
+        assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    @Test fun customReactionsShowTheEmojiTheyStandFor() {
+        repo.reactions = listOf(Reaction("custom_1", 3), Reaction("custom_2", 2), Reaction("custom_3", 1))
+        render()
+        assertVisible(200)
+        for (emoji in listOf("☀️", "🌙")) {
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithContentDescription("${label(R.string.chat_reaction_custom)} $emoji").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        // The server does not know the third.
+        compose.onNodeWithContentDescription(label(R.string.chat_reaction_custom)).assertIsDisplayed()
+    }
+
+    private val arrow get() = compose.onNodeWithContentDescription(label(R.string.chat_jump_to_latest))
+    private fun arrowShows() =
+        compose.onAllNodesWithContentDescription(label(R.string.chat_jump_to_latest)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun theArrowShowsWhileTheNewestMessageIsOffTheScreen() {
+        render()
+        assertVisible(200)
+        arrow.assertDoesNotExist()
+        val list = compose.onNodeWithTag("thread.list")
+        repeat(3) { list.performTouchInput { swipeDown() } }
+        compose.waitUntil(5_000) { arrowShows() }
+        compose.onNodeWithTag("message.200").assertDoesNotExist()
+        arrow.performClick()
+        assertVisible(200)
+        compose.waitUntil(5_000) { !arrowShows() }
+        // Back by hand, too.
+        repeat(2) { list.performTouchInput { swipeDown() } }
+        compose.waitUntil(5_000) { arrowShows() }
+        compose.waitUntil(20_000) {
+            list.performTouchInput { swipeUp() }
+            !arrowShows()
+        }
+        assertVisible(200)
+    }
+
+    @Test fun theArrowCoversNoMessage() {
+        repo.long = true
+        render()
+        assertVisible(200)
+        // The list also prepares rows that it has not placed yet.
+        fun shown(id: Long) = compose.onAllNodesWithTag("message.$id").fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced }
+        val heights = (190L..200L).mapNotNull { id -> shown(id)?.let { id to it.size.height } }.toMap()
+        // At the newest message, the reader's own ones stand at the end.
+        val end = compose.onNodeWithTag("thread.list").getUnclippedBoundsInRoot().right.value - 8
+        assertEquals(end, compose.onNodeWithTag("message.200").getUnclippedBoundsInRoot().right.value, 1f)
+        // Only as far as the newest message goes away, so that others stay on the screen.
+        compose.onNodeWithTag("thread.list").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx())) }
+            repeat(3) { advanceEventTime(100); move() }
+            up()
+        }
+        compose.waitUntil(5_000) { arrowShows() }
+        compose.waitForIdle()
+        val left = arrow.getUnclippedBoundsInRoot().left
+        val rows = (100L..200L).filter { shown(it) != null }
+        assertTrue("$rows", rows.any { it % 2 == 0L } && rows.any { it % 2 == 1L })
+        for (id in rows) {
+            val end = compose.onNodeWithTag("message.$id").getUnclippedBoundsInRoot().right
+            assertTrue("message $id ends at $end, the arrow starts at $left", end.value <= left.value + 0.5f)
+            // Moved aside, not made narrower: its lines stay as they were.
+            heights[id]?.let { assertEquals("message $id", it, shown(id)?.size?.height) }
+        }
+        assertTrue("$rows", rows.any { it in heights })
+    }
+
+    @Test fun theArrowComesOnlyOnceTheMessagesHaveMadeRoom() {
+        repo.long = true
+        repo.service = setOf(190L, 192L, 194L, 196L, 198L)
+        render()
+        assertVisible(200)
+        val messages = SemanticsMatcher("a message") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("message.") == true
+        }
+        var frames = 0
+        fun check() {
+            val arrow = compose.onAllNodesWithContentDescription(label(R.string.chat_jump_to_latest))
+                .fetchSemanticsNodes().singleOrNull() ?: return
+            frames++
+            for (node in compose.onAllNodes(messages).fetchSemanticsNodes()) {
+                val end = node.positionInRoot.x + node.size.width
+                val name = node.config[SemanticsProperties.TestTag]
+                assertTrue("$name ends at $end, the arrow starts at ${arrow.boundsInRoot.left}", end <= arrow.boundsInRoot.left + 1)
+            }
+        }
+        check()
+        assertEquals("at the newest message there is no arrow", 0, frames)
+        compose.mainClock.autoAdvance = false
+        val list = compose.onNodeWithTag("thread.list")
+        list.performTouchInput { down(center) }
+        repeat(20) {
+            list.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx())) }
+            check()
+        }
+        list.performTouchInput { repeat(3) { advanceEventTime(100); move() }; up() }
+        repeat(30) {
+            compose.mainClock.advanceTimeByFrame()
+            check()
+        }
+        assertTrue("the arrow showed", frames > 0)
+        assertTrue("with a long service row", repo.service.any { compose.onAllNodesWithTag("message.$it").fetchSemanticsNodes().isNotEmpty() })
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** An animation can pass its end by a rounding step. */
+    @Test fun aMessageMayMoveAsideByAHairTooMuch() {
+        val aside = mutableStateOf(0.dp)
+        val row = listOf(Message(1, Instant.EPOCH, text = "hello", isOutgoing = true)).threadRows(ZoneOffset.UTC, false).rows.single()
+        val cells = CellContext("chat", false, { MediaSource.Missing }, playback, {})
+        compose.setContent { TGArchiveTheme { MessageRow(row, cells, null, false, null, aside = { aside.value }) {} } }
+        val message = compose.onNodeWithTag("message.1")
+        val end = message.getUnclippedBoundsInRoot().right.value
+        for (hair in listOf(RowMargin + 0.001.dp, (-0.001).dp)) {
+            compose.runOnIdle { aside.value = hair }
+            assertEquals(end - hair.value, message.getUnclippedBoundsInRoot().right.value, 1f)
+        }
+    }
+
     @Test fun loadingThenEmpty() {
         val gate = CompletableDeferred<Unit>()
         repo.gate = gate
@@ -224,6 +444,41 @@ class ThreadScreenTest {
         compose.onNodeWithTag("thread.loading").assertIsDisplayed()
         gate.complete(Unit)
         compose.onNodeWithText(label(R.string.chat_empty)).assertIsDisplayed()
+    }
+
+    @Test fun theLoadingSignStaysUntilTheMessagesShow() {
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        render()
+        val sign = compose.onNodeWithTag("thread.loading")
+        sign.assertIsDisplayed()
+        // Frame by frame, to stop at the first one that has the messages: they are not in their place yet.
+        compose.mainClock.autoAdvance = false
+        gate.complete(Unit)
+        var frames = 0
+        while (compose.onAllNodesWithTag("message.200").fetchSemanticsNodes().isEmpty() && frames++ < 300) {
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+        }
+        compose.onNodeWithTag("message.200").assertExists()
+        sign.assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("thread.loading").fetchSemanticsNodes().isEmpty() }
+        assertVisible(200)
+    }
+
+    @Test fun aJumpInsideTheThreadFlashesNoLoadingSign() {
+        repo.reply = 200L to 155L
+        render()
+        assertVisible(200)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("reply.155").performClick()
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithTag("thread.loading").assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        assertVisible(155)
     }
 
     @Test fun retryAfterTimeout() {
@@ -275,11 +530,24 @@ private class FakeThread : ArchiveRepository {
     var topicName: String? = null
     val requests = java.util.concurrent.CopyOnWriteArrayList<Cursor>()
     var gate: CompletableDeferred<Unit>? = null
+
+    /** Holds only the page before message 1, which is empty. */
+    var pastTheStart: CompletableDeferred<Unit>? = null
     var empty = false
     var album = LongRange.EMPTY
     var caption: Long? = null
     var reply = 100L to 20L
     var failure: ApiError? = null
+    var reactions: List<Reaction>? = null
+
+    /** Messages as wide as they can be, and every other one the reader's own. */
+    var long = false
+
+    /** Of these, a long line of the chat itself instead of a message. */
+    var service = emptySet<Long>()
+
+    override suspend fun customEmoji(ids: List<String>) =
+        mapOf("1" to CustomEmoji("☀️"), "2" to CustomEmoji("🌙")).filterKeys { it in ids }
     override suspend fun chat(ref: String): Chat {
         chatFailure?.let { throw ArchiveException(it) }
         return Chat(ref, "supergroup", title = "Group")
@@ -288,6 +556,7 @@ private class FakeThread : ArchiveRepository {
         assertEquals(8L, topicId)
         requests += cursor
         gate?.await()
+        if (cursor is Cursor.Before && cursor.id == 1L) pastTheStart?.await()
         failure?.let { throw ArchiveException(it) }
         if (empty) return MessagePage(emptyList(), 0)
         val end = when (cursor) {
@@ -298,10 +567,12 @@ private class FakeThread : ArchiveRepository {
         }
         val messages = (end downTo maxOf(1L, end - limit + 1)).filter { it <= 200L }.map { id ->
             Message(
-                id, Instant.ofEpochSecond(id), text = "Row $id", senderName = "A",
+                id, Instant.ofEpochSecond(id), text = if (long) "Row $id " + "word ".repeat(30) else "Row $id", senderName = "A",
+                isOutgoing = long && id % 2 == 0L,
                 replyToMsgId = reply.second.takeIf { id == reply.first }, replyToText = "Row ${reply.second}".takeIf { id == reply.first },
+                reactions = reactions.takeIf { id == 200L },
             ).let {
-                if (id !in album) it else it.copy(
+                if (id in service) it.copy(rawData = RawData(actionType = "new_action"), isOutgoing = false) else if (id !in album) it else it.copy(
                     text = it.text.takeIf { id == caption }, replyToMsgId = null, rawData = RawData(groupedId = "g"),
                     media = MessageMedia("m$id", type = "photo", downloaded = true, width = 600, height = 1200),
                 )

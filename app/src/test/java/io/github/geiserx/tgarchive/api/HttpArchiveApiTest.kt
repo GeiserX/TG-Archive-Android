@@ -1,6 +1,8 @@
 package io.github.geiserx.tgarchive.api
 
+import io.github.geiserx.tgarchive.api.model.CustomEmoji
 import io.github.geiserx.tgarchive.session.ServerAddress
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
@@ -102,6 +104,10 @@ class HttpArchiveApiTest {
         answer()
         api.stats()
         assertEquals("/a%20b/api/stats", next().target)
+        answer("""{"5000000000000000001":{"kind":"tgs","alt":"☀️","text_color":false,"ready":true},"2":{"kind":null,"alt":null}}""")
+        assertEquals(mapOf("5000000000000000001" to CustomEmoji("☀️"), "2" to CustomEmoji()),
+            api.customEmoji(listOf("5000000000000000001", "2")))
+        assertEquals("5000000000000000001,2", next().url.queryParameter("ids"))
         for (ref in listOf(".", "..", " ")) failure(ApiError.InvalidRequest) { api.chat(ref) }
     }
 
@@ -308,6 +314,20 @@ class HttpArchiveApiTest {
         next()
         next()
         assertNull(next().headers["If-None-Match"])
+    }
+
+    @Test fun aLoadStillRunningWritesNothingBackIntoADeletedCache() {
+        val url = (api.source(MediaRequest.Original("a", "7")) as MediaSource.Remote).url
+        val body = "x".repeat(300_000)
+        reply { addHeader("ETag", "\"one\"").body(body).throttleBody(100_000, 200, TimeUnit.MILLISECONDS) }
+        fun files(): List<File> = checkNotNull(api.client.cache).directory.walk()
+            .filter { it.isFile && !it.name.startsWith("journal") }.toList()
+        api.client.newCall(Request.Builder().url(url).build()).execute().use {
+            assertFalse(files().isEmpty())
+            api.deleteCache()
+            assertEquals(body, it.body.string())
+        }
+        assertEquals(emptyList<File>(), files())
     }
 
     @Test fun mediaUsesTheSameJarAndEndsOnlyTheActiveGeneration() = runBlocking {

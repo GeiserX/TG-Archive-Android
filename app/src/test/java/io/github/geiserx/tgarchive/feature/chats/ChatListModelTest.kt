@@ -71,6 +71,40 @@ class ChatListModelTest {
         assertFalse(state.loading)
     }
 
+    @Test fun leavingTheTabClearsTheSearchButOpeningAChatDoesNot() = runTest {
+        val repo = FakeListRepository(chats = { if (it.search == null) page("a", "b") else page() })
+        val model = model(repo)
+        model.shown(0)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        model.searchText = "zebra"
+        model.open(ChatQuery("zebra"))
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), refs(model))
+        assertTrue("the list goes to its top for the search", model.takeStartOver())
+        // A chat opened and closed: the list shows again, on the same visit.
+        model.shown(0)
+        assertEquals("zebra", model.searchText)
+        assertEquals("zebra", model.state.value.appliedQuery?.search)
+        assertFalse(model.takeStartOver())
+        model.shown(1)
+        assertTrue("the rows without the search start at the top", model.takeStartOver())
+        assertFalse("only once", model.takeStartOver())
+        assertEquals("", model.searchText)
+        assertNull("no old No Results until the chats are back", model.state.value.appliedQuery)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), refs(model))
+        // Without a search the rows stay, and nothing loads again.
+        val calls = repo.calls.size
+        model.shown(2)
+        assertFalse(model.takeStartOver())
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), refs(model))
+        assertEquals(calls, repo.calls.size)
+    }
+
     @Test fun foldersOfTwoAccountsWithOneIdAreOneCombinedFilter() = runTest {
         val repo = FakeListRepository(
             chats = { page("a") },
@@ -217,6 +251,30 @@ class ChatListModelTest {
         model.open(ChatQuery(folderId = 2))
         runCurrent()
         assertEquals(2L, repo.calls.last().folderId)
+    }
+
+    @Test fun onlyTheRowsOfAnotherFolderOrSearchStartAtTheTop() = runTest {
+        val repo = FakeListRepository(chats = { page("x${it.offset}", hasMore = it.offset < 2) })
+        val model = model(repo)
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertFalse("the first rows of all", model.takeStartOver())
+        model.loadMore()
+        advanceUntilIdle()
+        model.refresh()
+        advanceUntilIdle()
+        model.open(ChatQuery())
+        advanceUntilIdle()
+        assertEquals(3, repo.calls.size)
+        assertFalse("a next page, a refresh and a way back", model.takeStartOver())
+        for (query in listOf(ChatQuery(folderId = 2), ChatQuery("x", 2), ChatQuery("x"), ChatQuery())) {
+            model.open(query)
+            runCurrent()
+            if (query == ChatQuery("x", 2)) assertFalse("the old rows still show", model.takeStartOver())
+            advanceUntilIdle()
+            assertTrue("$query", model.takeStartOver())
+            assertFalse("only once", model.takeStartOver())
+        }
     }
 
     @Test fun reopeningTheShownQueryKeepsThePagesAndSendsNothing() = runTest {

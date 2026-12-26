@@ -85,6 +85,33 @@ class ChatListModel(
      */
     var searchText: String by mutableStateOf("")
 
+    /** The next rows start at the top: the place the list remembers belongs to another search or folder. */
+    private var startOver = false
+
+    /** Whether the list has to go to its top now. Says so once, so a rotation keeps the reader's place. */
+    fun takeStartOver(): Boolean = startOver.also { startOver = false }
+
+    /** How often the reader had left the Chats tab when the list last showed. */
+    private var left = 0
+
+    /**
+     * The list shows, after the reader left the tab [left] times. A new number
+     * clears an old search with its rows. Opening a chat or a rotation is no new
+     * one, so there the search stays.
+     */
+    fun shown(left: Int) {
+        if (left == this.left) return
+        this.left = left
+        searchText = ""
+        if (_state.value.appliedQuery?.search.isNullOrEmpty()) return
+        startOver = true
+        job?.cancel()
+        requested = null
+        _state.update {
+            it.copy(chats = emptyList(), hasMore = false, nextOffset = 0, error = null, appliedQuery = null)
+        }
+    }
+
     private var job: Job? = null
     /** The archived count and folders requests, apart from [job] so paging never cancels them. */
     private var sideJob: Job? = null
@@ -170,6 +197,8 @@ class ChatListModel(
             }
             if (generation != this.generation) return
             firstPageFailed = false
+            // The first answer of all is no change: after a rotation or a restart the list keeps its place.
+            if (_state.value.appliedQuery.let { it != null && it != query }) startOver = true
             _state.update {
                 it.copy(
                     chats = unique(page.chats),

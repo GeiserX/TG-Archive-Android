@@ -44,6 +44,7 @@ import io.github.geiserx.tgarchive.ui.shared.AppMark
 import io.github.geiserx.tgarchive.ui.shared.Group
 import io.github.geiserx.tgarchive.ui.shared.GroupNote
 import io.github.geiserx.tgarchive.ui.shared.GroupTitle
+import io.github.geiserx.tgarchive.ui.shared.exceptBottom
 import io.github.geiserx.tgarchive.ui.shared.groupRowColors
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
@@ -109,8 +110,11 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(AboutTags.LIST), contentPadding = PaddingValues(bottom = 24.dp)) {
+        Box(Modifier.padding(padding.exceptBottom()).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = ArchiveDimens.formMaxWidth).fillMaxWidth().testTag(AboutTags.LIST),
+                contentPadding = PaddingValues(bottom = 24.dp + padding.calculateBottomPadding()),
+            ) {
                 item {
                     Column(
                         Modifier.fillMaxWidth().padding(24.dp),

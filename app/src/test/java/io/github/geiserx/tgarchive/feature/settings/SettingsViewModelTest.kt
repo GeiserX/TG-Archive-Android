@@ -102,11 +102,11 @@ class SettingsViewModelTest {
         )
         val model = SettingsViewModel(session(repository), RecordingActions()) { 0L }
         model.load(refresh = true)
-        assertEquals(ApiError.Offline, model.state.value.error)
+        assertEquals(ApiError.Offline, model.state.value.statsError)
         assertEquals(shown, model.state.value.stats)
         assertFalse(model.state.value.refreshing)
         model.load()
-        assertNull(model.state.value.error)
+        assertNull(model.state.value.statsError)
         assertEquals(41L, model.state.value.stats?.messages)
         assertEquals(3, repository.calls)
     }
@@ -114,7 +114,7 @@ class SettingsViewModelTest {
     @Test fun anEndedSessionShowsNoBanner() {
         val repository = StatsRepository({ throw ArchiveException(ApiError.SessionEnded) })
         val model = SettingsViewModel(session(repository), RecordingActions()) { 0L }
-        assertNull(model.state.value.error)
+        assertNull(model.state.value.statsError)
         assertFalse(model.state.value.loading)
     }
 
@@ -167,12 +167,12 @@ class SettingsViewModelTest {
         val repository = StatsRepository({ shown })
         val model = SettingsViewModel(session(repository), actions) { 1L }
         model.clearCache()
-        assertEquals(SettingsAction.CLEAR_CACHE, model.state.value.failed)
+        assertTrue(model.state.value.clearFailed)
         model.retry()
         assertEquals(2, actions.clears)
         assertEquals(1, repository.calls)
         assertNull(model.state.value.error)
-        assertNull(model.state.value.failed)
+        assertFalse(model.state.value.clearFailed)
         assertTrue(model.state.value.cacheCleared)
     }
 
@@ -180,11 +180,23 @@ class SettingsViewModelTest {
         val repository = StatsRepository({ throw ArchiveException(ApiError.Offline) }, { shown })
         val actions = RecordingActions()
         val model = SettingsViewModel(session(repository), actions) { 1L }
-        assertEquals(SettingsAction.LOAD_STATS, model.state.value.failed)
-        model.retry()
+        assertEquals(ApiError.Offline, model.state.value.statsError)
+        model.retryStats()
         assertEquals(2, repository.calls)
         assertEquals(0, actions.clears)
-        assertNull(model.state.value.failed)
+        assertNull(model.state.value.statsError)
+        assertEquals(shown, model.state.value.stats)
+    }
+
+    @Test fun clearingTheCacheLeavesTheErrorOfTheFiguresWithItsRetry() {
+        val repository = StatsRepository({ throw ArchiveException(ApiError.Offline) }, { shown })
+        val model = SettingsViewModel(session(repository), RecordingActions()) { 1L }
+        model.clearCache()
+        assertTrue(model.state.value.cacheCleared)
+        assertEquals(ApiError.Offline, model.state.value.statsError)
+        assertNull(model.state.value.error)
+        model.retryStats()
+        assertNull(model.state.value.statsError)
         assertEquals(shown, model.state.value.stats)
     }
 
@@ -240,19 +252,40 @@ class SettingsViewModelTest {
         assertEquals(R.string.settings_role_master, SettingsViewModel.roleLabel(Role.MASTER))
     }
 
+    @Test fun onlyAPullSaysOverThePageThatItFailed() {
+        val offline = { throw ArchiveException(ApiError.Offline) }
+        val model = SettingsViewModel(session(StatsRepository(offline, offline, { shown }, offline)), RecordingActions()) { 0L }
+        assertEquals(ApiError.Offline, model.state.value.statsError)
+        assertNull(model.state.value.pullFailure)
+
+        model.load(refresh = true)
+        assertEquals(ApiError.Offline, model.state.value.pullFailure)
+        model.pullFailureShown()
+        assertNull(model.state.value.pullFailure)
+        assertEquals(ApiError.Offline, model.state.value.statsError)
+
+        model.load(refresh = true)
+        assertNull(model.state.value.pullFailure)
+        model.load(refresh = true)
+        assertEquals(ApiError.Offline, model.state.value.pullFailure)
+        assertEquals(shown, model.state.value.stats)
+    }
+
     @Test fun aRetryKeepsTheFiguresAndShowsThatItTries() {
         val clock = TestCoroutineScheduler()
         Dispatchers.setMain(UnconfinedTestDispatcher(clock))
         val offline = { throw ArchiveException(ApiError.Offline) }
         val model = SettingsViewModel(session(StatsRepository({ shown }, offline, offline)), RecordingActions()) { 0L }
         model.load(refresh = true)
-        assertEquals(ApiError.Offline, model.state.value.error)
-        model.retry()
-        assertNull(model.state.value.error)
+        assertEquals(ApiError.Offline, model.state.value.statsError)
+        model.retryStats()
+        assertNull(model.state.value.statsError)
         assertEquals(shown, model.state.value.stats)
         assertTrue(model.state.value.refreshing)
         clock.advanceTimeBy(RETRY_SHOWS_MS + 1)
-        assertEquals(ApiError.Offline, model.state.value.error)
+        assertEquals(ApiError.Offline, model.state.value.statsError)
+        // Retry stands beside the message in the last section, so nothing shows over the page.
+        assertNull(model.state.value.pullFailure)
         assertFalse(model.state.value.refreshing)
     }
 }

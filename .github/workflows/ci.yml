@@ -156,7 +156,7 @@ jobs:
     timeout-minutes: 60
     env:
       # The instrumented-test floor: raise it when a change adds UI tests.
-      MIN_UI_TESTS: 267
+      MIN_UI_TESTS: 337
       # A hosted runner with KVM boots an ATD image in one to three minutes.
       EMULATOR_API: 36
       EMULATOR_TARGET: aosp_atd

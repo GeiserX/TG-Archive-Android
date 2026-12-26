@@ -31,11 +31,14 @@
              foldables). adjustResize lets the IME shrink the window so the
              Compose IME insets can keep the focused field visible.
              singleTask: a share sheet asks for a new task each time, and every
-             share would leave one more copy of the app in Recents. -->
+             share would leave one more copy of the app in Recents.
+             persistNever: a share link that starts the app stays in the task's
+             intent, and Android would write its token to disk with the task. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:persistableMode="persistNever"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -21,7 +21,8 @@ import io.github.geiserx.tgarchive.session.Session
  * - It keeps its title in its own state; routes carry none.
  * - It applies the top and side system-bar insets itself (a TopAppBar does);
  *   the shell already applied the navigation bar or rail insets and any
- *   banner above it.
+ *   banner above it. Beside a rail the bottom inset is left: a list takes it
+ *   as content padding, so its rows run under the system bar.
  * - Screen state that must survive rotation uses `rememberSaveable` or a
  *   ViewModel from `viewModel { ... }`. The shell scopes ViewModels to the
  *   route, so two threads never share one, and drops them when the route is
@@ -90,6 +91,9 @@ interface ShellScreens {
     /** Lane F, `feature/about`. */
     @Composable
     fun About(session: Session, onBack: () -> Unit)
+
+    /** The reader is on [tab]: at the start, after a rotation and after each change of tab. */
+    fun onTab(session: Session, tab: ShellTab) = Unit
 
     /**
      * Messages about the whole session, such as a failed Save As, drawn over

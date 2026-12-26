@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -70,6 +71,22 @@ class SearchScreenTest {
 
     private fun waitFor(tag: String) {
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aDirectChatShowsTheNameOnce() {
+        fun from(sender: String, id: Long, type: String) = hit("a", id).copy(
+            senderName = sender, chat = SearchChat(ref = "a", title = "Esme", type = type),
+        )
+        repository.respond = { page(listOf(from("Esme", 1, "private"), from("Me", 2, "private"), from("Esme", 3, "group")), hasMore = false) }
+        show()
+        search("hit")
+        waitFor(SearchTags.row("a", 1))
+        fun names(id: Long, name: String) = compose.onAllNodes(
+            hasText(name) and hasAncestorTag(SearchTags.row("a", id)), useUnmergedTree = true,
+        ).fetchSemanticsNodes().size
+        assertEquals("the other person is the title", 1, names(1, "Esme"))
+        assertEquals("the reader's own message says so", 1, names(2, "Me"))
+        assertEquals("a group can have the name of a member", 2, names(3, "Esme"))
     }
 
     @Test fun startsWithHelpAndShowsTheHitsOfAQuery() {

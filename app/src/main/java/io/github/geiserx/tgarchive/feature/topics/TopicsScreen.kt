@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,12 +52,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.model.Chat
 import io.github.geiserx.tgarchive.api.model.Topic
+import io.github.geiserx.tgarchive.feature.chats.DateText
 import io.github.geiserx.tgarchive.feature.chats.selectedRowBackground
 import io.github.geiserx.tgarchive.session.Session
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import io.github.geiserx.tgarchive.ui.shared.EmptyState
 import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.shared.displayTitle
+import io.github.geiserx.tgarchive.ui.shared.exceptBottom
 import io.github.geiserx.tgarchive.ui.shared.relativeDate
 import io.github.geiserx.tgarchive.ui.shared.text
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
@@ -150,14 +153,15 @@ internal fun TopicsContent(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        val bottom = padding.calculateBottomPadding()
+        Column(Modifier.padding(padding.exceptBottom()).fillMaxSize()) {
             state.error?.let { ErrorBanner(it, onRetry = model::retry) }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = model::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(Modifier.fillMaxSize().testTag(TopicListTags.LIST)) {
+                LazyColumn(Modifier.fillMaxSize().testTag(TopicListTags.LIST), contentPadding = PaddingValues(bottom = bottom)) {
                     items(state.topics, key = { it.id }) { topic ->
                         val route = Route.Thread(model.ref, topicId = topic.id)
                         TopicRow(
@@ -176,10 +180,10 @@ internal fun TopicsContent(
                         EmptyState(
                             icon = R.drawable.ic_chats_forum,
                             title = stringResource(R.string.topics_empty),
-                            modifier = Modifier.testTag(TopicListTags.EMPTY),
+                            modifier = Modifier.padding(bottom = bottom).testTag(TopicListTags.EMPTY),
                         )
                     } else if (!state.refreshing) {
-                        Box(Modifier.fillMaxSize().testTag(TopicListTags.LOADING), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottom).testTag(TopicListTags.LOADING), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
                     }
@@ -196,7 +200,8 @@ internal fun Topic.titleText(): String = title?.trim()?.ifEmpty { null } ?: stri
 /**
  * A topic, as on iOS: its emoji or a glyph in its colour, the title, a lock
  * when closed, a pin when pinned, the date of its last message, and the
- * message count.
+ * message count. At large font scales the date moves under the title, as in
+ * the chat list.
  */
 @Composable
 fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -217,30 +222,17 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
     ) {
         TopicIcon(topic, iconSize)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = topic.titleText(),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = if (large) 3 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (topic.isClosed) Mark(R.drawable.ic_topic_lock, R.string.topics_closed)
-                    if (topic.isPinned) Mark(R.drawable.ic_topic_pin, R.string.topics_pinned)
-                }
-                topic.lastMessageDate?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        relativeDate(it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+            val date = topic.lastMessageDate?.let { relativeDate(it) }
+            if (large) {
+                Title(topic, maxLines = 3)
+                date?.let { DateText(it) }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Title(topic, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (date != null) {
+                        Spacer(Modifier.width(8.dp))
+                        DateText(date)
+                    }
                 }
             }
             topic.messageCount?.let { count ->
@@ -251,6 +243,25 @@ fun TopicRow(topic: Topic, selected: Boolean, onClick: () -> Unit, modifier: Mod
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun Title(topic: Topic, maxLines: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = topic.titleText(),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (topic.isClosed) Mark(R.drawable.ic_topic_lock, R.string.topics_closed)
+        if (topic.isPinned) Mark(R.drawable.ic_topic_pin, R.string.topics_pinned)
     }
 }
 

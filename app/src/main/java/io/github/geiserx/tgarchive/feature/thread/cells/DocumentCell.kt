@@ -37,6 +37,11 @@ internal object DocumentCellTags {
     const val DOWNLOAD = "thread.document.download"
 }
 
+private val MinWidth = 240.dp
+private val IconBox = 44.dp
+private val SaveButton = 48.dp
+private val Gap = 10.dp
+
 /**
  * A file: tap opens it in another app. The download button, a long press or
  * TalkBack's actions offer Save As to a folder the reader picks, when
@@ -56,8 +61,13 @@ internal fun DocumentCell(
     val saveAs = context.onSaveAs?.takeIf { reason == null }
     val saveLabel = stringResource(R.string.media_save_as)
     var menu by remember { mutableStateOf(false) }
+    val name = file.displayName() ?: stringResource(R.string.preview_kind_document)
+    val nameStyle = MaterialTheme.typography.titleSmall
+    // As wide as the name on one line needs, where the bubble has the room.
+    val beside = IconBox + Gap + if (saveAs != null) Gap + SaveButton else 0.dp
+    val width = (beside + fileNameWidth(name, nameStyle)).coerceAtLeast(MinWidth)
     Row(
-        modifier.width(240.dp).heightIn(min = 48.dp)
+        modifier.width(width).heightIn(min = 48.dp)
             .combinedClickable(
                 enabled = reason == null && context.openingDocument == null,
                 role = Role.Button,
@@ -70,10 +80,10 @@ internal fun DocumentCell(
                     customActions = listOf(CustomAccessibilityAction(saveLabel) { saveAs(target); true })
                 }
             },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap),
     ) {
         Box(
-            Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium),
+            Modifier.size(IconBox).background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(24.dp))
@@ -83,7 +93,7 @@ internal fun DocumentCell(
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            FileName(file.displayName() ?: stringResource(R.string.preview_kind_document), MaterialTheme.typography.titleSmall)
+            FileName(name, nameStyle)
             val size = file.fileSize?.takeIf { it > 0 }?.let { Formatter.formatFileSize(LocalContext.current, it) }
             FlowWithFooter(footer, Modifier.fillMaxWidth()) {
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -92,7 +102,7 @@ internal fun DocumentCell(
             }
         }
         if (saveAs != null) {
-            IconButton({ saveAs(target) }, Modifier.size(48.dp).testTag(DocumentCellTags.DOWNLOAD), enabled = context.openingDocument == null) {
+            IconButton({ saveAs(target) }, Modifier.size(SaveButton).testTag(DocumentCellTags.DOWNLOAD), enabled = context.openingDocument == null) {
                 Icon(painterResource(R.drawable.ic_media_save), saveLabel)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag(DocumentCellTags.MENU)) {

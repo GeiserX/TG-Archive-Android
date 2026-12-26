@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.api.model.Chat
+import io.github.geiserx.tgarchive.api.model.Message
 import io.github.geiserx.tgarchive.api.model.Topic
 import io.github.geiserx.tgarchive.api.showingRetry
 import io.github.geiserx.tgarchive.ui.navigation.Route
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -32,6 +35,8 @@ internal data class ThreadState(
     val failed: Load? = null,
     val error: ApiError? = null,
     val unavailable: Boolean = false,
+    /** The ordinary emoji that each custom one stands for, by its id. */
+    val emoji: Map<String, String> = emptyMap(),
 ) {
     val showsSenders get() = chat?.type?.let { it != "private" && it != "channel" } == true
 }
@@ -48,6 +53,29 @@ internal class ThreadViewModel(
     private var request: Job? = null
     private var naming: Job? = null
     private val gate = Mutex()
+    private val asked = mutableSetOf<String>()
+
+    init {
+        viewModelScope.launch { state.map { it.window }.distinctUntilChanged().collect { nameEmoji(it.messages) } }
+    }
+
+    /** Beside the messages, like the topic's name: a failure, or a server without this, leaves the common sign. */
+    private suspend fun nameEmoji(messages: List<Message>) {
+        val ids = messages.flatMap { it.reactions.orEmpty() }.mapNotNull { it.customId }
+            .distinct().filter { it !in asked }
+        for (some in ids.chunked(CUSTOM_EMOJI_IDS)) {
+            asked += some
+            val known = try {
+                repository.customEmoji(some)
+            } catch (e: ArchiveException) {
+                // The next page asks again, unless the server is too old to know these.
+                if (e.error != ApiError.NotFound) asked -= some.toSet()
+                return
+            }
+            val named = known.mapNotNull { (id, emoji) -> emoji.alt.nonBlank()?.let { id to it } }
+            current.value = current.value.copy(emoji = current.value.emoji + named)
+        }
+    }
 
     fun open(restoredTop: Long? = null) {
         if (current.value.placement == null && current.value.failed == null) {

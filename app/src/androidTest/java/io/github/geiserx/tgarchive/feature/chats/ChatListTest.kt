@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,6 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
@@ -202,6 +206,41 @@ class ChatListTest {
         compose.onNodeWithTag(ChatListTags.FOLDER_ALL).performClick()
         waitForTag(ChatListTags.ARCHIVED)
         assertEquals(null, repo.calls.last().folderId)
+    }
+
+    @Test
+    fun anotherFolderOrSearchStartsAtTheTop() {
+        val all = (0 until 40).map { chat("c$it") }
+        val repo = FakeListRepository(
+            chats = { call -> ChatsPage(if (call.folderId == 7L && call.search == null) all.filterIndexed { i, _ -> i % 2 == 0 } else all) },
+            folders = { listOf(Folder(7, "Work", "💼")) },
+        )
+        show(repo)
+        waitForTag(ChatListTags.FOLDERS)
+        // Each time to a chat that the next list has as well: the list would stay at it.
+        fun scrollDown() {
+            compose.onNodeWithTag(ChatListTags.LIST).performScrollToNode(hasTestTag(ChatListTags.row("c20")))
+            compose.onNodeWithTag(ChatListTags.LIST).performTouchInput { swipeUp(startY = centerY, endY = centerY - 60.dp.toPx()) }
+            compose.waitForIdle()
+            compose.onNodeWithTag(ChatListTags.row("c0")).assertDoesNotExist()
+        }
+        fun assertAtTheTop() {
+            waitForTag(ChatListTags.row("c0"))
+            compose.onNodeWithTag(ChatListTags.row("c0")).assertIsDisplayed()
+        }
+        scrollDown()
+        compose.onNodeWithTag(ChatListTags.FOLDERS).performClick()
+        compose.onNodeWithTag(ChatListTags.folder(7)).performClick()
+        assertAtTheTop()
+        compose.onNodeWithTag(ChatListTags.row("c1")).assertDoesNotExist()
+        scrollDown()
+        compose.onNodeWithTag(ChatListTags.SEARCH).performTextInput("c")
+        assertAtTheTop()
+        // The same chats again, from another search.
+        scrollDown()
+        compose.onNodeWithTag(ChatListTags.SEARCH).performTextInput("h")
+        assertAtTheTop()
+        assertEquals(3, repo.calls.map { it.folderId to it.search }.distinct().drop(1).size)
     }
 
     @Test

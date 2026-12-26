@@ -1,6 +1,7 @@
 package io.github.geiserx.tgarchive.feature.media
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
@@ -79,7 +80,7 @@ import io.github.geiserx.tgarchive.api.MediaSource
 import io.github.geiserx.tgarchive.media.MediaDataSources
 import io.github.geiserx.tgarchive.media.MediaPolicy
 import io.github.geiserx.tgarchive.media.MediaTarget
-import io.github.geiserx.tgarchive.media.PlaybackErrors
+import io.github.geiserx.tgarchive.media.PlaybackFailure
 import io.github.geiserx.tgarchive.media.PlaybackStatus
 import io.github.geiserx.tgarchive.media.formatPlaybackTime
 import io.github.geiserx.tgarchive.session.Session
@@ -155,7 +156,10 @@ private fun Thumbnail(session: Session, target: MediaTarget, loader: ImageLoader
 
 /** A failed load as the user reads it: downloads off (403), no file (404), or could not load. */
 @Composable
-internal fun failureText(error: Throwable?): String = when ((error as? HttpException)?.response?.code) {
+internal fun failureText(error: Throwable?): String = failureText((error as? HttpException)?.response?.code)
+
+@Composable
+private fun failureText(code: Int?): String = when (code) {
     403 -> stringResource(R.string.media_downloads_off)
     404 -> stringResource(R.string.chat_file_missing)
     else -> stringResource(R.string.media_failed)
@@ -175,7 +179,7 @@ private fun rememberPagePlayer(
     target: MediaTarget,
     active: Boolean,
     loop: Boolean,
-    onFailure: (PlaybackStatus) -> Unit,
+    onFailure: (PlaybackFailure) -> Unit,
 ): Player? {
     val source = remember(session, target) { MediaPolicy.original(session, target) }
     val uri = MediaDataSources.uri(source) ?: return null
@@ -201,7 +205,7 @@ private fun rememberPagePlayer(
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) = failed(PlaybackErrors.status(error.errorCode))
+            override fun onPlayerError(error: PlaybackException) = failed(MediaDataSources.failure(error))
         }
         player.addListener(listener)
         onDispose {
@@ -260,7 +264,7 @@ internal fun VideoPage(
     onTap: () -> Unit,
 ) {
     val loop = target.media.type == "animation"
-    var failure by remember(target) { mutableStateOf<PlaybackStatus?>(null) }
+    var failure by remember(target) { mutableStateOf<PlaybackFailure?>(null) }
     val player = rememberPagePlayer(session, target, active, loop) { failure = it }
     val label = stringResource(if (loop) R.string.preview_kind_animation else R.string.preview_kind_video)
     val chrome by rememberUpdatedState(onChrome)
@@ -268,9 +272,10 @@ internal fun VideoPage(
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
+    val problem = failure
     when {
         player == null -> MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
-        failure != null -> MediaStatus(statusText(failure), Modifier.clickable(onClick = onTap))
+        problem != null -> PlaybackProblem(problem, onTap) { failure = null; player.prepare() }
         else -> AndroidView(
             factory = { context ->
                 PlayerView(context).apply {
@@ -290,7 +295,11 @@ internal fun VideoPage(
                     bars.getLeft(density, direction), 0, bars.getRight(density, direction), bars.getBottom(density),
                 )
             },
-            onRelease = { view -> view.player = null },
+            onRelease = { view ->
+                // Its controls still hide after a while, and would take Done with them.
+                view.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
+                view.player = null
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = label }
@@ -312,11 +321,11 @@ internal fun RoundVideoPage(
     onChrome: (Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
-    var failure by remember(target) { mutableStateOf<PlaybackStatus?>(null) }
+    var failure by remember(target) { mutableStateOf<PlaybackFailure?>(null) }
     val player = rememberPagePlayer(session, target, active, loop = false) { failure = it }
     ShowBarsWhenUnplayable(active, player == null || failure != null, onChrome)
     if (player == null) return MediaStatus(unavailableText(session, target), Modifier.clickable(onClick = onTap))
-    failure?.let { return MediaStatus(statusText(it), Modifier.clickable(onClick = onTap)) }
+    failure?.let { return PlaybackProblem(it, onTap) { failure = null; player.prepare() } }
     var elapsed by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(player.isPlaying) }
@@ -369,10 +378,20 @@ internal fun RoundVideoPage(
     }
 }
 
+/** Says why a video does not play. Its Retry, where one can work, waits for the end of the pause the server asked for. */
 @Composable
-private fun statusText(status: PlaybackStatus?): String =
-    if (status == PlaybackStatus.UNSUPPORTED) stringResource(R.string.chat_audio_unsupported)
-    else stringResource(R.string.media_failed)
+private fun PlaybackProblem(failure: PlaybackFailure, onTap: () -> Unit, onRetry: () -> Unit) {
+    fun left() = failure.nextTry - SystemClock.elapsedRealtime()
+    var waits by remember(failure) { mutableStateOf(left() > 0) }
+    LaunchedEffect(failure) {
+        while (left() > 0) delay(left())
+        waits = false
+    }
+    MediaStatus(
+        if (failure.status == PlaybackStatus.UNSUPPORTED) stringResource(R.string.chat_audio_unsupported) else failureText(failure.code),
+        Modifier.clickable(onClick = onTap), onRetry.takeIf { failure.canRetry }, waits,
+    )
+}
 
 /** Where the system draws its bars and the camera, also while the bars are hidden, so nothing moves when they return. */
 @kotlin.OptIn(ExperimentalLayoutApi::class)

@@ -2,16 +2,21 @@ package io.github.geiserx.tgarchive.feature.connect
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.geiserx.tgarchive.R
 import io.github.geiserx.tgarchive.api.ApiError
 import io.github.geiserx.tgarchive.api.ArchiveException
 import io.github.geiserx.tgarchive.session.SessionActions
+import io.github.geiserx.tgarchive.ui.shared.ErrorBannerTags
 import io.github.geiserx.tgarchive.ui.theme.TGArchiveTheme
 import java.net.InetAddress
 import kotlinx.coroutines.CompletableDeferred
@@ -59,6 +64,44 @@ class ConnectScreenTest {
         compose.onNodeWithText(text(R.string.connect_setup_docs)).performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.settings_link_no_app)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(text(R.string.settings_link_no_app)).assertIsDisplayed()
+    }
+
+    @Test fun continueStaysInViewWithTheFocusedAddress() {
+        val model = ConnectViewModel()
+        val height = mutableStateOf(700.dp)
+        compose.setContent { TGArchiveTheme { ConnectForm(model, FormActions(), Modifier.height(height.value)) } }
+        compose.onNodeWithTag("connect.address").performScrollTo().performClick()
+        // The keyboard takes the lower part of the window.
+        for (window in listOf(340.dp, 400.dp)) {
+            compose.runOnIdle { height.value = window }
+            compose.waitForIdle()
+            for (tag in listOf("connect.address", "connect.submit")) {
+                val shown = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+                assertEquals("$tag is cut at $window", shown.size.height.toFloat(), shown.boundsInRoot.height, 1f)
+            }
+            compose.runOnIdle { height.value = 700.dp }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun aNewErrorComesIntoViewByItself() {
+        val model = ConnectViewModel(resolve = { listOf(InetAddress.getByAddress(byteArrayOf(203.toByte(), 0, 113, 10))) })
+        val actions = object : FormActions() {
+            override suspend fun connect(input: String) = throw ArchiveException(ApiError.SetupRequired)
+        }
+        // Too low for the field with everything under it.
+        compose.setContent { TGArchiveTheme { ConnectForm(model, actions, Modifier.height(220.dp)) } }
+        val address = compose.onNodeWithTag("connect.address")
+        address.performScrollTo().performTextInput("archive.example")
+        address.performImeAction()
+        compose.waitUntil(5_000) { model.error == ApiError.SetupRequired }
+        compose.waitForIdle()
+        val link = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.connect_setup_docs)
+        fun whole(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().let { it.boundsInRoot.height >= it.size.height - 1 }
+        // Once a real keyboard, if the device shows one, has gone.
+        compose.waitUntil(5_000) {
+            whole(compose.onNodeWithTag(ErrorBannerTags.MESSAGE)) && whole(compose.onNodeWithText(link))
+        }
     }
 
     @Test fun emptyLoadingFailureRetryAndDemo() {

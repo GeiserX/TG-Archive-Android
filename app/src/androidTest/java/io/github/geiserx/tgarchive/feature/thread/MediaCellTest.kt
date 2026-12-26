@@ -1,6 +1,19 @@
 package io.github.geiserx.tgarchive.feature.thread
 
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -67,6 +80,93 @@ class MediaCellTest {
         compose.onNodeWithContentDescription("⭐", substring = true).assertIsDisplayed()
         compose.runOnIdle { content.value = MessageContent.Unsupported("future") }
         compose.onNodeWithText(label(R.string.preview_kind_unsupported)).assertIsDisplayed()
+    }
+
+    @Test fun theTimeOfAStickerStandsAtTheStickerItself() {
+        val sticker = mutableStateOf(MessageContent.Sticker(file.copy(fileName = "a.tgs", width = 512, height = 512), "\u2b50"))
+        compose.setContent {
+            TGArchiveTheme { MediaCell(sticker.value, 1, context) { Text("12:00", Modifier.testTag("time")) } }
+        }
+        fun bounds() = compose.onNodeWithContentDescription("\u2b50", substring = true).getUnclippedBoundsInRoot()
+        fun time() = compose.onNodeWithTag("time").getUnclippedBoundsInRoot()
+        // An animated sticker shows as its emoji, with the time right under it.
+        assertTrue("${bounds()} ${time()}", time().top - bounds().bottom in (-1).dp..4.dp)
+        val emoji = bounds()
+        assertTrue("$emoji", emoji.bottom - emoji.top < 120.dp)
+        // A wide sticker leaves no empty room above and under it.
+        compose.runOnIdle { sticker.value = MessageContent.Sticker(file.copy(fileName = "a.webp", width = 512, height = 256), "\u2b50") }
+        val wide = bounds()
+        assertEquals(86f, (wide.bottom - wide.top).value, 1f)
+        assertEquals(172f, (wide.right - wide.left).value, 1f)
+        assertEquals(wide.bottom.value, time().bottom.value, 1f)
+    }
+
+    @Test fun atALargeFontTheEmojiOfAFailedStickerStaysClearOfTheTime() {
+        val sticker = MessageContent.Sticker(file.copy(fileName = "a.webp", width = 512, height = 256), "\u2b50")
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                TGArchiveTheme { MediaCell(sticker, 1, context) { Text("12:00", Modifier.testTag("time")) } }
+            }
+        }
+        val emoji = compose.onNodeWithContentDescription("\u2b50", substring = true).getUnclippedBoundsInRoot()
+        val time = compose.onNodeWithTag("time").getUnclippedBoundsInRoot()
+        // Android 14 and later enlarge big letters less than small ones.
+        assertTrue("$emoji has room for its line", emoji.bottom - emoji.top >= 72.dp)
+        assertTrue("$emoji $time", time.top >= emoji.bottom - 1.dp)
+    }
+
+    @Test fun aLiveLocationSaysWhenItWasThere() {
+        val live = MessageContent.Location(
+            "geo_live", RawData(geoLive = LiveLocation(4.0, 6.0)), null, Instant.parse("2019-05-15T12:00:00Z"),
+        )
+        compose.setContent { TGArchiveTheme { MediaCell(live, 1, context) } }
+        val words = label(R.string.chat_live_location_last).substringBefore("%")
+        compose.onNode(hasText(words, substring = true) and hasText("2019", substring = true) and hasText("15", substring = true))
+            .assertIsDisplayed()
+    }
+
+    @Test fun aLiveLocationWithoutItsTimeSaysOnlyWhenItWasSent() {
+        val live = MessageContent.Location(
+            "geo_live", RawData(geoLive = LiveLocation(4.0, 6.0)), null, sent = Instant.parse("2019-05-15T12:00:00Z"),
+        )
+        compose.setContent { TGArchiveTheme { MediaCell(live, 1, context) } }
+        val sent = label(R.string.chat_live_location_sent).substringBefore("%")
+        compose.onNode(hasText(sent, substring = true) and hasText("2019", substring = true)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.chat_live_location_last).substringBefore("%"), substring = true).assertDoesNotExist()
+    }
+
+    @Test fun aLocationNamesItsMapAndSaysWhenNoAppShowsIt() {
+        val map = MessageMedia("map", type = "geo", downloaded = true, fileName = "map_0123456789abcdef.png")
+        val location = MessageContent.Location("geo", RawData(geo = GeoPoint(4.0, 6.0)), map)
+        compose.setContent {
+            val base = LocalContext.current
+            val noApps = remember(base) {
+                object : ContextWrapper(base) {
+                    override fun startActivity(intent: Intent?): Unit = throw ActivityNotFoundException("no map app")
+                }
+            }
+            CompositionLocalProvider(LocalContext provides noApps) { TGArchiveTheme { MediaCell(location, 1, context) } }
+        }
+        compose.onNodeWithContentDescription(label(R.string.chat_location_map)).assertHasClickAction().performClick()
+        compose.onNodeWithText(label(R.string.chat_location_no_app), substring = true).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.chat_location_unavailable), substring = true).assertDoesNotExist()
+    }
+
+    @Test fun theBubbleShowsAroundAMapThatDidNotLoad() {
+        val map = MessageMedia("map", type = "geo", downloaded = true, fileName = "map_0123456789abcdef.png")
+        val location = MessageContent.Location("geo", RawData(geo = GeoPoint(4.0, 6.0)), map)
+        compose.setContent {
+            TGArchiveTheme(darkTheme = false, dynamicColor = false) {
+                Box(Modifier.background(Color.White)) { MediaCell(location, 1, context) }
+            }
+        }
+        val image = compose.onNodeWithContentDescription(label(R.string.chat_location_map), useUnmergedTree = true)
+            .captureToImage().toPixelMap()
+        val middle = image.height / 2
+        for ((x, y) in listOf(1 to middle, image.width - 2 to middle, image.width / 2 to 1)) {
+            assertEquals("the bubble at $x, $y", Color.White, image[x, y])
+        }
+        assertNotEquals("the place of the map", Color.White, image[image.width / 8, middle])
     }
 
     @Test fun playbackAndTranscript() {

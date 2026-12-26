@@ -1,5 +1,7 @@
 package io.github.geiserx.tgarchive.feature.thread
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +41,10 @@ import io.github.geiserx.tgarchive.ui.shared.ErrorBanner
 import io.github.geiserx.tgarchive.ui.theme.ArchiveDimens
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import java.time.ZoneId
+import kotlinx.coroutines.delay
+
+/** How long messages that wait for their place leave the thread empty before it says that it loads. */
+private const val PLACING_SHOWS_MS = 200L
 
 /**
  * The shell owns the player, file handoff and viewer above this route's lazy rows.
@@ -46,6 +53,7 @@ import java.time.ZoneId
  * has loaded, in thread order, so the viewer can swipe to its neighbours.
  * [known] and [topic] are what the list had, for the header until the thread's own answer.
  * [onSaveAs] adds Save As to document cells; null leaves it out.
+ * [viewerClosed] grows each time the viewer closes, and pictures that failed then load again.
  */
 @Composable
 fun ThreadScreen(
@@ -66,6 +74,7 @@ fun ThreadScreen(
     openingDocument: MediaTarget? = null,
     onDocumentDismiss: (MediaTarget) -> Unit = {},
     videoSurface: (@Composable (MediaTarget) -> Unit)? = null,
+    viewerClosed: () -> Int = { 0 },
 ) {
     val model = viewModel<ThreadViewModel>(key = "${session.generation}:${RouteCodec.encode(route)}") {
         ThreadViewModel(session.repository, route, topic = topic)
@@ -84,6 +93,8 @@ fun ThreadScreen(
                 onDocumentDismiss = onDocumentDismiss,
                 videoSurface = videoSurface,
                 onSaveAs = onSaveAs,
+                emoji = { state.emoji[it] },
+                viewerClosed = viewerClosed,
             )
         }
         LaunchedEffect(model) { model.open(viewport.manualTop) }
@@ -102,17 +113,27 @@ fun ThreadScreen(
                     message = if (it == ApiError.AccessDenied) stringResource(R.string.chat_unavailable) else it.message(),
                 )
             }
+            val loading = !state.unavailable && state.window.messages.isEmpty() &&
+                (state.loading != null || state.placement == null && state.error == null)
+            val placing = state.window.messages.isNotEmpty() && !viewport.shown
+            // One sign from the request until the messages show. A jump or a turn places the
+            // messages in a few frames, so there it waits, or it would flash.
+            var signShows by remember { mutableStateOf(loading) }
+            LaunchedEffect(loading, placing) {
+                if (placing) delay(PLACING_SHOWS_MS)
+                signShows = loading || placing
+            }
             Box(sides.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     state.unavailable -> Unavailable(onClose)
                     state.window.messages.isNotEmpty() -> ThreadList(state, model, route.topicId, cells, viewport)
-                    state.loading != null || state.placement == null && state.error == null ->
-                        CircularProgressIndicator(Modifier.testTag("thread.loading"))
+                    loading -> Unit
                     state.error == null -> Text(
                         stringResource(R.string.chat_empty), Modifier.padding(32.dp), textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (loading || placing && signShows) CircularProgressIndicator(Modifier.testTag("thread.loading"))
             }
         }
     }
@@ -165,13 +186,37 @@ private fun ThreadList(
             }
         }
     }
+    // Whether the newest message is off the screen. It keeps its value while the messages find their place.
+    var away by remember(viewport) { mutableStateOf(false) }
+    val readable = with(LocalDensity.current) { 24.dp.roundToPx() }
+    LaunchedEffect(list, viewport, window, readable) {
+        snapshotFlow {
+            val info = list.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            when {
+                !viewport.ready || last == null || info.totalItemsCount != window.messages.size -> null
+                last.index < info.totalItemsCount - 1 -> true
+                // By its bubble, which ends the row: a day header above it is not the message, and
+                // what stands under the system's bar cannot be read.
+                else -> {
+                    val end = info.viewportEndOffset - info.afterContentPadding
+                    end - (last.offset + last.size - viewport.newest) < minOf(viewport.newest / 2, readable)
+                }
+            }
+        }.collect { if (it != null) away = it }
+    }
+    // The messages make the room first, and take it back once the arrow is gone.
+    val wanted = window.hasNewer || away
+    val aside = animateDpAsState(if (wanted) RowMargin else 0.dp, tween(150), label = "aside")
+    val room by remember(aside) { derivedStateOf { aside.value == RowMargin } }
+    val arrow = wanted && room
     Box(Modifier.widthIn(max = ArchiveDimens.threadMaxWidth).fillMaxSize()) {
         // Messages scroll under the system's own bar; the newest one rests above it.
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(viewport).testTag("thread.list")
                 .onGloballyPositioned { viewport.area = it }
-                .alpha(if (viewport.ready || viewport.measured != androidx.compose.ui.unit.IntSize.Zero) 1f else 0f),
+                .alpha(if (viewport.shown) 1f else 0f),
             state = list,
             verticalArrangement = Arrangement.Bottom,
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp + bottom),
@@ -192,7 +237,8 @@ private fun ThreadList(
                     row, cells, topic, state.showsSenders, placement.anchor,
                     onAnchor = { id, tile -> viewport.picture = id to tile },
                     onCaption = { id, words -> viewport.caption = id to words },
-                    first = row === start, jump = model::jumpTo,
+                    first = row === start, aside = { aside.value }, jump = model::jumpTo,
+                    onHeight = if (row === rows.rows.last()) ({ viewport.newest = it }) else null,
                 )
             }
         }
@@ -203,10 +249,11 @@ private fun ThreadList(
                 ),
             )
         }
-        if (window.hasNewer || placement.anchor != null) {
+        if (arrow) {
             SmallFloatingActionButton(
                 onClick = model::latest,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + bottom).size(48.dp),
+                // Inside the margin that every message leaves free at its end.
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 12.dp + bottom).size(48.dp),
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.primary,

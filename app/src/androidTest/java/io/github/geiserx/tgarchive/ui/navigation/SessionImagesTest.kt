@@ -429,7 +429,10 @@ class SessionImagesTest {
             MockResponse.Builder().body(body.clone()).build()
         }
         show(10)
-        until { originals.size == 3 }
+        // The other seven have to wait by then: a load that starts after the end is a new one, and it may.
+        until { originals.size == 3 && decoded.count { "/thumb/" in it.first } == 10 }
+        compose.waitForIdle()
+        Thread.sleep(500)
         images.clear()
         gate.countDown()
         Thread.sleep(1_500)

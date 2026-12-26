@@ -1,0 +1,36 @@
+- The name of a file stays on one line when it fits, and the download button stands at the end of the message.
+- On a tablet, lists run to the bottom of the screen, and their last row stays clear of the system bar.
+- The line that marks the start of a chat or topic shows when you wait at the top.
+- A chat shows that it loads until its messages appear.
+- A warning about this device's storage closes with one tap.
+- The choices under Settings stay in place while the archive figures load. The figures now stand at the end of the page.
+- Signing out deletes the pictures kept on the device before it asks the server to end the session. If the device refuses, the app says so, does not use them again and tries once more the next time it starts. The message also has a Retry, on the sign-in and connect screens too. It only deletes the pictures.
+- A share link that opens the app is not written to the device with the list of recent apps. The app is therefore not in that list after a restart.
+- The list of recent apps shows no picture of the app while the connect or sign-in screen is open. On Android 12 and earlier you also cannot take a screenshot of these two screens.
+- A live location says when it was last there, or only when it was sent if the archive does not know. Also, a location that no app can show says that there is no map app.
+- Screen readers name the map in a message.
+- The number of reactions taken back says what it counts.
+- The messages for a share link that does not work and for a certificate that is not trusted say what to do next. A server at home needs a domain name for its certificate.
+- The note about saved copies in Settings no longer speaks of signing out on a server that has no sign-in.
+- A reaction with a custom emoji shows the ordinary emoji that it stands for, when the server names one.
+- The arrow to the newest message shows whenever that message is off the screen or under the system bar, and your own messages move aside so that it covers none of them.
+- A search in Chats clears when you go to another tab, and the list then starts at its top. It stays while you open a chat and come back.
+- On a phone, the prompt of the empty second pane no longer flashes when you change screens.
+- On a tablet, the keyboard no longer cuts the prompt beside the search.
+- The answer to a refused sign-in stands right under the field, not at the end of the page.
+- With the keyboard open, a form keeps the field you type in and its buttons in view together where the window has room. In a very low window the field shows, and you still swipe to the button.
+- A new error on the connect screen comes into view by itself.
+- A picture or sticker that is still on its way shows that it loads.
+- The time of a sticker stands at the sticker, not far below it.
+- A document that opens in another app goes there with its clean name, and the PDF of the demo no longer has a number in its title.
+- The title of a chat keeps its place while the chat loads.
+- A search result from a direct chat shows the name once.
+- On a tablet, the title of Settings stands in line with its cards.
+- Clear Cache in Settings no longer hides why the archive figures did not load.
+- A picture that could not load tries again when you come back from the full-screen view, but not in a pause the server asked for. One that is refused or missing does not.
+- A video that does not load keeps Done on the screen and has a Retry. The Retry waits when the server asked for a pause. A video that is refused or missing says so and has none.
+- The place of a map that did not load no longer looks like a gap in the message.
+- On the sign-in screen, the help under the password shows in full above the keyboard where the window has room.
+- With large text, the arrow to the newest message no longer covers the end of a long date in a chat. The date goes on more lines.
+- Another folder or search in Chats starts at the top of its list.
+- With large text, the date of a topic stands under its title, so that the title has the whole line.

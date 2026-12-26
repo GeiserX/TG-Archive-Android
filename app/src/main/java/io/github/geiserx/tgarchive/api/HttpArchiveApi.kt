@@ -69,9 +69,14 @@ class HttpArchiveApi internal constructor(
             // This runs on OkHttp's thread: closing a TLS connection writes to the network.
             if (request.body?.isOneShot() == true) connections.evictAll()
             val bypass = operation != null || request.header("Range") != null
-            val response = chain.proceed(if (bypass) {
-                request.newBuilder().header("Cache-Control", "no-store").build()
-            } else request)
+            val response = try {
+                chain.proceed(if (bypass) {
+                    request.newBuilder().header("Cache-Control", "no-store").build()
+                } else request)
+            } catch (error: IllegalStateException) {
+                // A sign-out closed the cache under this call.
+                throw if (stopped.get()) IOException("Session closed", error) else error
+            }
             if (active && response.code == 401 && notified.compareAndSet(false, true)) onUnauthorized()
             response
         }
@@ -141,6 +146,9 @@ class HttpArchiveApi internal constructor(
     override suspend fun search(query: String, limit: Int, offset: Int): SearchPage =
         get(endpoint.path("api", "search", "messages").query("q" to query, "limit" to limit, "offset" to offset))
 
+    override suspend fun customEmoji(ids: List<String>): Map<String, CustomEmoji> =
+        get(endpoint.path("api", "custom-emoji").query("ids" to ids.joinToString(",")))
+
     override suspend fun stats(): ArchiveStats = get(endpoint.path("api", "stats"))
 
     private suspend inline fun <reified T> get(url: HttpUrl) = decoded<T>(request(url))
@@ -153,7 +161,9 @@ class HttpArchiveApi internal constructor(
             .header("Accept", "application/json").apply {
                 if (json != null) post(OneShotBody(json))
             }.build()
-        val call = client.newCall(request)
+        // Sign-out deletes and closes the cache while the logout runs.
+        val calls = if (operation == Operation.LOGOUT) client.newBuilder().cache(null).build() else client
+        val call = calls.newCall(request)
         val budget = if (operation == Operation.LOGOUT) 5L else 30L
         call.timeout().timeout(budget, TimeUnit.SECONDS)
         // OkHttp starts the call timeout only when the dispatcher runs the call, so
@@ -212,11 +222,14 @@ class HttpArchiveApi internal constructor(
 
     internal fun clearCache() = client.cache?.evictAll()
 
+    /** Deletes the cached answers for good: a load still running cannot write one back. */
+    internal fun deleteCache() = client.cache?.delete()
+
     override fun close() {
         stop()
         jar.disable()
         client.connectionPool.evictAll()
-        client.cache?.delete()
+        deleteCache()
     }
 }
 

@@ -3,6 +3,7 @@ package io.github.geiserx.tgarchive.session
 import io.github.geiserx.tgarchive.api.*
 import io.github.geiserx.tgarchive.feature.signin.SignInViewModel
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -11,6 +12,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -33,8 +35,11 @@ class SessionStoreTest {
 
     private var elapsed = 5_000L
 
-    private fun store(scope: CoroutineScope, cacheDir: File? = null) = SessionStore(vault, scope,
-        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir, elapsed = { elapsed })
+    private fun store(
+        scope: CoroutineScope, cacheDir: File? = null, deleteFolder: (File) -> Boolean = File::deleteRecursively,
+    ) = SessionStore(vault, scope,
+        { error("Unexpected demo") }, { generation, ending -> wipes += generation to ending }, cacheDir, elapsed = { elapsed },
+        deleteFolder = deleteFolder)
 
     /** An HTTP cache directory holding one file of a previous launch. */
     private fun cacheWithEntry(): Pair<File, File> {
@@ -357,6 +362,217 @@ class SessionStoreTest {
         assertEquals(4, server.requestCount)
     }
 
+    @Test fun aSignOutDeletesTheCachedPicturesBeforeTheServerAnswers() = runBlocking {
+        val cache = folder.newFolder("archive-http")
+        fun pictures() = cache.walk().filter { it.isFile && !it.name.startsWith("journal") }.toList()
+        val store = store(this, cache)
+        reply(signedOut)
+        store.connect(base)
+        reply("{}", cookie = true)
+        reply(signedIn)
+        store.signIn("reader", "p")
+        val api = store.ready().repository as HttpArchiveApi
+        val url = (api.source(MediaRequest.Original("a", "7")) as MediaSource.Remote).url
+        server.enqueue(MockResponse(200, headersOf("ETag", "\"one\""), "photo"))
+        withContext(Dispatchers.IO) {
+            api.client.newCall(Request.Builder().url(url).build()).execute().use { assertEquals("photo", it.body.string()) }
+        }
+        assertFalse(pictures().isEmpty())
+        server.enqueue(MockResponse.Builder().headersDelay(3, TimeUnit.SECONDS).body("""{"success":true}""").build())
+        val leaving = launch { store.signOut() }
+        withTimeout(2_000) { while (pictures().isNotEmpty()) delay(20) }
+        assertTrue(leaving.isActive)
+        leaving.join()
+        // The deleted cache does not stop the logout itself.
+        assertNull(store.form().reason)
+        assertTrue(pictures().isEmpty())
+    }
+
+    private suspend fun SessionStore.signInAsReader(): HttpArchiveApi {
+        reply("{}", cookie = true)
+        reply(signedIn)
+        signIn("reader", "p")
+        return ready().repository as HttpArchiveApi
+    }
+
+    @Test fun theLogoutWaitsUntilThePicturesAreDeleted() = runBlocking {
+        val deleting = CompletableDeferred<Unit>()
+        val allowed = CountDownLatch(1)
+        val store = store(this, folder.newFolder("archive-http")) {
+            deleting.complete(Unit)
+            allowed.await(10, TimeUnit.SECONDS) && it.deleteRecursively()
+        }
+        reply(signedOut)
+        store.connect(base)
+        val api = store.signInAsReader()
+        repeat(3) { next() }
+        reply("""{"success":true}""")
+        val leaving = launch { store.signOut() }
+        try {
+            withTimeout(5_000) { deleting.await() }
+            // The reader already sees the form, and nothing went to the server.
+            assertNull(store.form().reason)
+            delay(300)
+            assertEquals(3, server.requestCount)
+            assertNotNull("the logout still needs it", api.jar.cookie)
+        } finally {
+            allowed.countDown()
+        }
+        leaving.join()
+        val logout = next()
+        assertEquals("/archive/api/logout", logout.target)
+        assertEquals("viewer_auth=fixture", logout.headers["Cookie"])
+        assertNull(store.form().reason)
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun picturesThatStayAreSaidAndTheirFolderIsNotUsedUntilTheyAreGone() = runBlocking {
+        var works = false
+        val cache = folder.newFolder("archive-http")
+        val store = store(this, cache) { works && it.deleteRecursively() }
+        reply(signedOut)
+        store.connect(base)
+        assertNotNull(store.signInAsReader().client.cache)
+        repeat(3) { next() }
+        reply("""{"success":true}""")
+        store.signOut()
+        assertEquals("the logout goes out all the same", "/archive/api/logout", next().target)
+        assertNull(store.form().reason)
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+
+        assertNull(store.signInAsReader().client.cache)
+        assertEquals("a new session does not hide it", ApiError.CacheKept, store.connectionProblem.value)
+        fails(ApiError.CacheKept) { store.clearCache() }
+        store.dismissConnectionProblem()
+        reply("""{"success":true}""")
+        store.signOut()
+        assertNull("once is enough", store.connectionProblem.value)
+
+        works = true
+        assertNotNull(store.signInAsReader().client.cache)
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun aDeletionThatHangsHoldsTheLogoutForTwoSecondsOnly() = runBlocking {
+        val allowed = CountDownLatch(1)
+        val store = store(this, folder.newFolder("archive-http")) { allowed.await(20, TimeUnit.SECONDS) && it.deleteRecursively() }
+        reply(signedOut)
+        store.connect(base)
+        store.signInAsReader()
+        repeat(3) { next() }
+        reply("""{"success":true}""")
+        val leaving = launch { store.signOut() }
+        try {
+            val logout = withContext(Dispatchers.IO) { server.takeRequest(10, TimeUnit.SECONDS) }
+            assertEquals("/archive/api/logout", logout?.target)
+            assertEquals("viewer_auth=fixture", logout?.headers?.get("Cookie"))
+            assertTrue("no new login while the deletion runs", leaving.isActive)
+        } finally {
+            allowed.countDown()
+        }
+        leaving.join()
+        assertNull(store.form().reason)
+        assertNull(store.connectionProblem.value)
+    }
+
+    @Test fun noLoginIsKeptWhileTheDeviceCannotNoteThatPicturesStayed() = runBlocking {
+        val parent = folder.newFolder("cache")
+        val cache = File(parent, "archive-http").apply { mkdirs() }
+        val store = store(this, cache) { false }
+        reply(signedOut)
+        store.connect(base)
+        store.signInAsReader()
+        repeat(3) { next() }
+        assertTrue(parent.setWritable(false))
+        try {
+            assertFalse("needs a user who cannot write everywhere", parent.canWrite())
+            reply("""{"success":true}""")
+            store.signOut()
+            assertEquals("/archive/api/logout", next().target)
+            assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+            reply("{}", cookie = true)
+            reply(signedIn)
+            reply("""{"success":true}""")
+            fails(ApiError.Storage) { store.signIn("reader", "p") }
+            assertNull("a restart finds no login", vault.saved)
+            repeat(2) { next() }
+            assertEquals("the refused login ends", "/archive/api/logout", next().target)
+        } finally {
+            parent.setWritable(true)
+        }
+        assertNull(store.signInAsReader().client.cache)
+        assertNotNull(vault.saved)
+        assertTrue(File(cache.path + ".delete").exists())
+    }
+
+    @Test fun theRetryOfTheNoticeAboutPicturesThatStayedOnlyDeletesThem() = runBlocking {
+        var works = false
+        val (cache, entry) = cacheWithEntry()
+        File(cache.path + ".delete").writeText("")
+        vault.saved = record()
+        reply("busy", 503)
+        val store = store(this, cache) { works && it.deleteRecursively() }
+        store.restore()
+        withTimeout(3_000) { store.connectionProblem.first { it == ApiError.DatabaseUnavailable } }
+        reply("busy", 503)
+        store.retryConnectionProblem()
+        assertEquals("under another warning it checks the login", 2, server.requestCount)
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+
+        works = true
+        reply("busy", 503)
+        store.retryConnectionProblem()
+        assertNull("the pictures are gone, and nothing else is wrong", store.connectionProblem.value)
+        assertFalse(entry.exists())
+        assertEquals("it asked the server nothing", 2, server.requestCount)
+    }
+
+    @Test fun theNoticeAboutPicturesThatStayedOutlivesAFailedLoginCheck() = runBlocking {
+        var works = false
+        val (cache, entry) = cacheWithEntry()
+        File(cache.path + ".delete").writeText("")
+        vault.saved = record()
+        reply("busy", 503)
+        val store = store(this, cache) { works && it.deleteRecursively() }
+        store.restore()
+        withTimeout(3_000) { store.connectionProblem.first { it == ApiError.DatabaseUnavailable } }
+        store.dismissConnectionProblem()
+        assertEquals(ApiError.CacheKept, store.connectionProblem.value)
+
+        reply("busy", 503)
+        store.retryVerification()
+        assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
+        reply(signedIn)
+        store.retryVerification()
+        assertEquals("a check that works does not hide it", ApiError.CacheKept, store.connectionProblem.value)
+
+        works = true
+        reply(signedIn)
+        store.retryVerification()
+        assertNull("Retry deletes them", store.connectionProblem.value)
+        assertFalse(entry.exists())
+    }
+
+    @Test fun aLaterLaunchFinishesTheDeletionBeforeItUsesTheFolder() = runBlocking {
+        val (cache, entry) = cacheWithEntry()
+        val mark = File(cache.path + ".delete").apply { writeText("") }
+        vault.saved = record()
+        reply(signedIn)
+        val failing = store(this, cache) { false }
+        failing.restore()
+        assertNull((failing.ready().repository as HttpArchiveApi).client.cache)
+        assertEquals(ApiError.CacheKept, failing.connectionProblem.value)
+        assertTrue(entry.exists() && mark.exists())
+
+        reply(signedIn)
+        val store = store(this, cache)
+        store.restore()
+        assertNotNull((store.ready().repository as HttpArchiveApi).client.cache)
+        assertNull(store.connectionProblem.value)
+        assertFalse(entry.exists() || mark.exists())
+    }
+
     @Test fun aReplacementWaitsForTheOldGenerationsCleanup() = runBlocking {
         val cleanupStarted = CompletableDeferred<Unit>()
         val allowCleanup = CompletableDeferred<Unit>()
@@ -612,6 +828,16 @@ class SessionStoreTest {
         assertEquals(ApiError.DatabaseUnavailable, store.connectionProblem.value)
         store.dismissConnectionProblem()
         assertEquals(ApiError.Storage, store.connectionProblem.value)
+    }
+
+    @Test fun twoStorageWarningsCloseWithOneTap() = runBlocking {
+        val store = unsavedBehindTheCheck(this)
+        // The check cannot read the login either, so its warning says what the hidden one says.
+        vault.failLoad = true
+        store.retryVerification()
+        assertEquals(ApiError.Storage, store.connectionProblem.value)
+        store.dismissConnectionProblem()
+        assertNull(store.connectionProblem.value)
     }
 
     @Test fun aLaterSaveEndsTheUnsavedLogin() = runBlocking {

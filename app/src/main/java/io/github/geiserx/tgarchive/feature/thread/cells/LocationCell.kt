@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.geiserx.tgarchive.R
@@ -24,6 +26,7 @@ import io.github.geiserx.tgarchive.api.model.MessageMedia
 import io.github.geiserx.tgarchive.feature.thread.FlowWithFooter
 import io.github.geiserx.tgarchive.feature.thread.MessageContent
 import io.github.geiserx.tgarchive.feature.thread.nonBlank
+import io.github.geiserx.tgarchive.ui.shared.dateAndTime
 import io.github.geiserx.tgarchive.ui.theme.ArchiveTheme
 import java.util.Locale
 
@@ -80,13 +83,15 @@ internal fun LocationCell(
             )
         }
         if (file != null) {
+            val map = stringResource(R.string.chat_location_map)
             Box(
-                Modifier.fillMaxWidth().height(160.dp).background(ArchiveTheme.colors.bubbleInset),
+                Modifier.fillMaxWidth().height(160.dp)
+                    .semantics { contentDescription = map },
                 contentAlignment = Alignment.Center,
             ) {
-                ArchivePicture(file, context, thumbnail = false, overlay = {
+                ArchivePicture(file, context, thumbnail = false, loading = { NoMapYet { PictureLoading(muted) } }, overlay = {
                     if (details.uri != null) MapPin()
-                }) { fallback() }
+                }) { NoMapYet(fallback) }
             }
         } else {
             Box(
@@ -101,10 +106,13 @@ internal fun LocationCell(
         ) {
             if (location.kind == "geo_live") {
                 Text(stringResource(R.string.preview_kind_live_location), style = MaterialTheme.typography.titleSmall)
+                val time = location.at?.let { stringResource(R.string.chat_live_location_last, dateAndTime(it)) }
+                    ?: location.sent?.let { stringResource(R.string.chat_live_location_sent, dateAndTime(it)) }
+                if (time != null) Text(time, style = MaterialTheme.typography.bodyMedium)
             }
             details.venue?.title.nonBlank()?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             details.venue?.address.nonBlank()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            if (missingApp) Text(stringResource(R.string.chat_location_unavailable), style = MaterialTheme.typography.bodySmall)
+            if (missingApp) Text(stringResource(R.string.chat_location_no_app), style = MaterialTheme.typography.bodySmall)
             FlowWithFooter(footer, Modifier.fillMaxWidth()) {
                 if (file != null && details.coordinates != null) {
                     Text(details.coordinates, style = MaterialTheme.typography.bodySmall, color = muted)
@@ -112,6 +120,16 @@ internal fun LocationCell(
             }
         }
     }
+}
+
+/** In the place of a map that loads or did not. The bubble shows around it, or the bubble would look cut in two. */
+@Composable
+private fun NoMapYet(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp, end = 12.dp)
+            .background(ArchiveTheme.colors.bubbleInset, MaterialTheme.shapes.medium),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable

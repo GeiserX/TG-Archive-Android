@@ -14,7 +14,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +81,7 @@ object MediaViewerTags {
     const val PHOTO = "media.viewer.photo"
     const val VIDEO = "media.viewer.video"
     const val STATUS = "media.viewer.status"
+    const val RETRY = "media.viewer.retry"
     const val LOADING = "media.viewer.loading"
 }
 
@@ -308,10 +312,12 @@ private fun TopBar(
     }
 }
 
-/** The status of an item that cannot show: downloads off, no file, or a failed load. */
+/** The status of an item that cannot show: downloads off, no file, or a failed load, which [onRetry] tries again unless it still [waits]. */
 @Composable
-internal fun MediaStatus(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+internal fun MediaStatus(text: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, waits: Boolean = false) {
+    Column(
+        modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
         Text(
             text = text,
             color = Color.White,
@@ -321,6 +327,9 @@ internal fun MediaStatus(text: String, modifier: Modifier = Modifier) {
                 .padding(horizontal = 20.dp, vertical = 14.dp)
                 .testTag(MediaViewerTags.STATUS),
         )
+        if (onRetry != null) FilledTonalButton(onRetry, Modifier.heightIn(min = 48.dp).testTag(MediaViewerTags.RETRY), enabled = !waits) {
+            Text(stringResource(R.string.banner_retry))
+        }
     }
 }
 
